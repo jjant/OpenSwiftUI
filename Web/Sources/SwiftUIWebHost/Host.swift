@@ -35,6 +35,7 @@ final class WebHost<Content: View>: ViewRendererHost, ViewGraphRenderDelegate, E
         renderer = DisplayList.ViewRenderer(platform: .init(definition: WebPlatformViewDefinition.self))
         var options = _RendererConfiguration.StdoutOptions()
         options.surface = surface
+        options.isSilent = true
         renderer.configuration = .stdout(options)
         renderer.host = self
         eventBindingManager.host = self

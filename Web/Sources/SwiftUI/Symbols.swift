@@ -6,14 +6,28 @@ import OpenCoreGraphicsShims
 import OpenSwiftUI
 
 public struct Image: View {
-    let name: String
+    enum Source: Equatable {
+        case symbol(String)
+        /// A picture's address, or its bytes in one (`data:`).
+        case picture(String)
+    }
+
+    let source: Source
 
     public init(systemName: String) {
-        name = systemName
+        source = .symbol(systemName)
+    }
+
+    init(picture: String) {
+        source = .picture(picture)
     }
 
     public var body: some View {
-        SymbolLeaf(name: name)
+        switch source {
+        case let .symbol(name): SymbolLeaf(name: name)
+        // Fills its place, cut to it: the page scales it.
+        case let .picture(address): PayloadShape(.image(path: address)).fill(Color.white)
+        }
     }
 }
 

@@ -5,7 +5,7 @@ is. It's OpenSwiftUI with what that lacks off Apple's platforms:
 
 - **Not there yet:** `TabView`, `ScrollView`, `LazyVGrid`, `NavigationStack`, `Form`, `TextEditor`, `ShareLink`,
   sheets with detents and confirmation dialogs.
-- **There, but made with CoreText or UIKit:** `Text`, `Image(systemName:)`, `Label`, `TextField`, `Picker` and the
+- **There, but made with CoreText, CoreGraphics or UIKit:** `Text`, `Image`, `AsyncImage`, `Label`, `TextField`, `Picker` and the
   system's button styles. These hide the engine's of the same name.
 
 `Observation` does the same for models: it's OpenObservation, which the engine's views watch.
@@ -14,7 +14,8 @@ is. It's OpenSwiftUI with what that lacks off Apple's platforms:
 leave a hole (`PayloadShape(.hole("name"))`) for the page to show an element of its own through.
 
 They draw iOS's look by eye, and only as much of each API as was needed: an initializer or a style may be
-missing. Text needs font files (`FontBook`), and symbols other than a few need drawings (`Symbols.drawings`).
+missing. Text needs font files (`FontBook`). About 160 symbols have drawings, and an app can add more
+(`Symbols.drawings`). `PictureLoader` is how the page says whether a picture came.
 
 Keep the packages that OpenSwiftUI depends on beside this repository, with
 `OPENSWIFTUI_USE_LOCAL_DEPS=1` and `OPENSWIFTUI_OPENATTRIBUTESHIMS_COMPUTE=1`, as `Renderer/Web` does. A release build needs

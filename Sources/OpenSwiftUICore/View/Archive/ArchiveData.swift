@@ -143,7 +143,7 @@ final package class FileArchiveWriter: ArchiveWriter {
 
     package convenience init(url: URL) throws {
         let descriptor = url.path.utf8CString.withUnsafeBufferPointer {
-            open($0.baseAddress!, O_WRONLY | O_CREAT | O_TRUNC, mode_t(0o666))
+            open($0.baseAddress!, O_WRONLY | openCreates | openTruncates, mode_t(0o666))
         }
         guard descriptor >= 0 else { throw Error.unableToOpen }
         self.init(file: FileHandle(fileDescriptor: descriptor, closeOnDealloc: true))
@@ -368,3 +368,12 @@ private enum Error: Swift.Error {
     case invalidAttachment
     case readFailed
 }
+
+#if os(WASI)
+// wasi-libc's, whose macros Swift can't read.
+private let openCreates: Int32 = 1 << 12
+private let openTruncates: Int32 = 8 << 12
+#else
+private let openCreates = O_CREAT
+private let openTruncates = O_TRUNC
+#endif

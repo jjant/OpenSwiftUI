@@ -761,7 +761,9 @@ final class StdoutRenderer: ViewRendererBase {
         if printTree {
             print("View \(Unmanaged.passUnretained(rootView).toOpaque()) at \(time):\n\(list.description)")
         }
-        print(options.outputFormatter.format(list, version: version))
+        if !options.isSilent {
+            print(options.outputFormatter.format(list, version: version))
+        }
         if let host, let observer = host.as(ViewGraphRenderObserver.self) {
             observer.didRender()
         }

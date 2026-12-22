@@ -143,6 +143,10 @@ public struct _RendererConfiguration {
         /// rows.
         public var terminalSize: TerminalSize?
 
+        /// Whether frames are written at all: a host that reads the display
+        /// list itself has no use for them.
+        public var isSilent = false
+
         // TODO: Get from host platform API
         private static let defaultSurfaceSize = CGSize(width: 640.0, height: 480.0)
 

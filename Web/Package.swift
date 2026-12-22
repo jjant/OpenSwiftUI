@@ -18,12 +18,14 @@ let package = Package(
     products: [
         .library(name: "SwiftUI", targets: ["SwiftUI"]),
         .library(name: "Observation", targets: ["Observation"]),
+        .library(name: "SwiftUIWebApp", targets: ["SwiftUIWebApp"]),
         .library(name: "SwiftUIWebHost", targets: ["SwiftUIWebHost", "TrueType"]),
     ],
     dependencies: [
         .package(path: ".."),
         .package(path: "../../OpenObservation"),
         .package(path: "../../OpenCoreGraphics"),
+        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.57.0"),
     ],
     targets: [
         // Fonts read from TrueType files: advances, outlines, line breaking. No dependency.
@@ -34,5 +36,14 @@ let package = Package(
         .target(name: "SwiftUIWebHost", dependencies: engine + ["TrueType"], swiftSettings: v5),
         .target(name: "Observation", dependencies: [.product(name: "OpenObservation", package: "OpenObservation")]),
         .target(name: "SwiftUI", dependencies: engine + ["SwiftUIWebHost", "TrueType"], swiftSettings: v5),
+        // An app in a page, with Page/swiftui-web.js.
+        .target(
+            name: "SwiftUIWebApp",
+            dependencies: [
+                "SwiftUI", "SwiftUIWebHost",
+                .product(name: "JavaScriptKit", package: "JavaScriptKit"),
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit"),
+            ],
+            swiftSettings: v5),
     ]
 )

@@ -10,7 +10,9 @@ is. It's OpenSwiftUI with what that lacks off Apple's platforms:
 
 `Observation` does the same for models: it's OpenObservation, which the engine's views watch.
 
-`SwiftUIWebHost` hosts a view in a page: `WebView` takes the touches and gives each frame as SVG. A view can
+`SwiftUIWebApp` runs an app in a page: `WebApp.run { ContentView() }`, and in the page `run` of
+`Page/swiftui-web.js`, which shows the frames and gives the app its files, fingers and keys. Under it is
+`SwiftUIWebHost`, whose `WebView` takes touches and gives each frame as SVG. A view can
 leave a hole (`PayloadShape(.hole("name"))`) for the page to show an element of its own through.
 
 They draw iOS's look by eye, and only as much of each API as was needed: an initializer or a style may be

@@ -80,7 +80,13 @@ private func read(provider: Any, into spec: inout FontSpec) {
         if let base = fields["base"] as? Font {
             read(font: base, into: &spec)
         }
-        apply(modifier: name, value: fields["modifier"], to: &spec)
+        // One made with `width(_:)` or `weight(_:)` is in a box: the box's type says which it is.
+        if let box = fields["modifier"] as? AnyFontModifier {
+            let inner = Mirror(reflecting: box).children.first { $0.label == "modifier" }?.value
+            apply(modifier: String(describing: type(of: box)), value: inner, to: &spec)
+        } else {
+            apply(modifier: name, value: fields["modifier"], to: &spec)
+        }
     } else if let size = fields["size"] as? CGFloat {
         // A named font: its size is all that's kept.
         spec.size = Double(size)

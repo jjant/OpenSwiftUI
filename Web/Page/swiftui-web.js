@@ -21,7 +21,7 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
   Object.assign(element.style, { position: "relative", overflow: "hidden", touchAction: "none", userSelect: "none" });
   element.prepend(under);
   element.append(over);
-  for (const box of Object.values(holes)) Object.assign(box.style, { position: "absolute", inset: "0", visibility: "hidden", overflow: "hidden" });
+  for (const box of Object.values(holes)) Object.assign(box.style, { position: "absolute", inset: "0", visibility: "hidden", overflow: "hidden", isolation: "isolate" });
   // Only what's painted takes a finger: the rest of the screen is the hole's.
   const paint = document.createElement("style");
   paint.textContent = ".swiftui-web svg * { pointer-events: visiblePainted }";
@@ -116,7 +116,7 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
     const what = line.replace(/^\S+T\S+ /, "");
     if (said.has(what)) return;
     said.add(what);
-    if (/OpenSwiftUIProject|incrematic\.compute/.test(what)) console.debug(what);
+    if (/OpenSwiftUIProject|incrematic\.compute|<<< invalid type >>>/.test(what)) console.debug(what);
     else console.warn(what);
   };
 

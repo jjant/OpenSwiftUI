@@ -33,20 +33,8 @@ Currently, this project is in early development.
 
 The full API [documentation](https://docs.openswiftuiproject.org/main/documentation/openswiftui/) is available on the OpenSwiftUI documentation site.
 
-## Notes
-
-this project is for learning and research purposes only.
-
-If you choose to use this project, you do so at your own risk and are responsible for compliance with any applicable laws.
-
-The author of this project is not responsible for any consequences that may arise from your use of this project.
-
 > [!WARNING]
-> This package use a lot of hidden API and private framework on Apple platform.
->
-> Please **DO NOT** use this package in Apple's production environment(eg. App Store).
-> 
-> Otherwize it may break your build or crash your app at any future SDK/OS update.
+> This package uses private APIs and frameworks on Apple platforms. **DO NOT** ship it to production (e.g. the App Store), as future SDK or OS updates may break builds or crash at runtime. Use at your own risk; see [Disclaimer](#disclaimer).
 
 ## Usage
 
@@ -56,12 +44,7 @@ To integrate OpenSwiftUI into your own Xcode project, see **[INTEGRATION.md](INT
 
 ### Example Application
 
-See Example folder and try it with ExampleApp
-
-> [!IMPORTANT]
-> Clone OpenAttributeGraph in the same directory before running the example.
->
-> See [Example/README.md](Example/README.md) for more detail.
+See [Example/README.md](Example/README.md) to set up local dependencies and generate `Example.xcworkspace`.
 
 ## Build
 
@@ -69,14 +52,14 @@ The current suggested toolchain to build the project is Swift 6.3.3 / Xcode 26.6
 
 ### Build without testing framework
 
-```
-./Scripts/build
+```shell
+./Scripts/build.sh
 ```
 
 ### Build with Library Evolution
 
-```
-./Scripts/openswiftui_swiftinterface
+```shell
+./Scripts/build_swiftinterface.sh
 ```
 
 > [!NOTE]
@@ -106,12 +89,13 @@ for various platforms:
 | **Platform** | **CI Status** | **Support Status** | Build | Test | Deploy | Owner |
 |-|:-|-|-|-|-|-|
 | **macOS** | [![macOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/macos.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/macos.yml) | ⭐️⭐️⭐️ *[^1] | ✅ | ✅ | ✅ | [@Kyle-Ye](https://github.com/Kyle-Ye), [@Mx-Iris](https://github.com/Mx-Iris) |
-| **iOS** | [![iOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml) | ⭐️⭐️⭐️⭐️ *[^2] | ✅ | ✅ | ✅[^5] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
+| **iOS** | [![iOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml) | ⭐️⭐️⭐️⭐️ *[^2] | ✅ | ✅ | Simulator, devices with [Compute](Example/README.md#configure-attributegraph-backend) | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 | **Ubuntu 22.04** | [![Ubuntu](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ubuntu.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ubuntu.yml) | ⭐️⭐️ *[^3] | ✅ | ✅ | ✅[^3] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 | **visionOS** | [![visionOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/visionos.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/visionos.yml) | ⭐️ *[^4] | ✅ | Not tested in CI | ✅[^4] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
-| **Android** | None | Not supported yet | ❌ | ❌ | ❌ | |
+| **Android** | None | Preview ([`android/dev`](https://github.com/OpenSwiftUIProject/OpenSwiftUI/tree/android/dev)) | ✅ | Manual emulator smoke tests | [arm64 APK (API 28+)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/blob/android/dev/Android/OpenSwiftUIAndroidDemo/README.md) | [@Kyle-Ye](https://github.com/Kyle-Ye) |
+| **WASI** | None | Preview ([`wasi/dev`](https://github.com/OpenSwiftUIProject/OpenSwiftUI/tree/wasi/dev)) | ✅ | Browser gesture smoke tests | [Static web bundle](https://github.com/OpenSwiftUIProject/OpenSwiftUI/blob/wasi/dev/Renderer/Web/README.md) | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 | **Windows** | None | Not supported yet | ❌ | ❌ | ❌ | |
-| **Embedded** | None | Preview[^6] | ✅ | ✅ | ✅ | [@Kyle-Ye](https://github.com/Kyle-Ye) |
+| **Embedded** | None | Preview ([`embed/folotoy`](https://github.com/OpenSwiftUIProject/OpenSwiftUI/tree/embed/folotoy)) | ✅ | Host tests | [ESP32-C3](https://openswiftuiproject.org/blog/openswiftui-on-esp32-c3/) | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 
 [^1]: AppKit integration is partially implemented.
 
@@ -120,10 +104,6 @@ for various platforms:
 [^3]: Build, test, and deployment with the [stdout renderer](Renderer/Stdout/README.md) are supported. Linux UI framework integration is not available yet.
 
 [^4]: visionOS support is experimental. Builds for visionOS devices and the visionOS Simulator need a UIKit header overlay. See [visionOS Build](Example/README.md#visionos-build). CI builds for the visionOS Simulator but does not run tests.
-
-[^5]: iOS Simulator is supported. iOS device builds require the Compute backend. Apple's AttributeGraph backend is limited to the simulator because required device symbols are missing.
-
-[^6]: Build and host tests are supported on the [`embed/folotoy`](https://github.com/OpenSwiftUIProject/OpenSwiftUI/tree/embed/folotoy) branch. For the ESP32-C3 deployment example, see [OpenSwiftUI on ESP32-C3](https://openswiftuiproject.org/blog/openswiftui-on-esp32-c3/).
 
 > [!NOTE]
 > The cross-platform OpenAttributeGraph is not fully implemented.
@@ -135,7 +115,7 @@ for various platforms:
 
 ### Current supported features
 
-- Color/Image/Path rendering
+- Color, image, and path rendering, including gradient fills on Darwin
 - `Text` layout and rendering on Darwin, including rich attributes and attachments
 - Text localization and formatted text (`LocalizedStringKey`, `FormatStyle`,
   dates, timers, and formatters)
@@ -145,8 +125,8 @@ for various platforms:
 - onAppear/onDisappear modifier
 - Basic geometry effect
 
-Non-Darwin text layout is not supported yet. See
-[SwiftUI Compatibility Gaps](Docs/SwiftUICompatibilityGaps.md) for remaining gaps.
+Text support varies by renderer. See [SwiftUI Compatibility Gaps](Docs/SwiftUICompatibilityGaps.md)
+for the limits on `main` and the platform preview branches.
 
 ## Architecture
 

@@ -296,8 +296,42 @@ struct AccessibilitySliderModifier<Content>: AccessibilityConfigurationModifier 
     }
 }
 
-// TODO: AccessibilityGroupBoxLabelModifier
-// TODO: AccessibilityGroupBoxContentModifier
+// MARK: - AccessibilityGroupBoxLabelModifier
+
+struct AccessibilityGroupBoxLabelModifier<Content: View>: AccessibilityConfigurationModifier {
+    var namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityCombinedElement(options: [], ignoredTraits: [])
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityLabeledPair(role: .label, id: "groupBox", in: namespace)
+    }
+}
+
+// MARK: - AccessibilityGroupBoxContentModifier
+
+struct AccessibilityGroupBoxContentModifier<Content: View>: AccessibilityConfigurationModifier {
+    var namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        content.accessibilityLabeledPair(role: .content, id: "groupBox", in: namespace)
+    }
+}
+
+#if os(macOS)
+// MARK: - AccessibilityRadioGroupModifier
+
+struct AccessibilityRadioGroupModifier<Content>: AccessibilityConfigurationModifier where Content: View {
+    func body(content: Content) -> some View {
+        content
+            .accessibilityAddTraits(.isRadioButton)
+            ._accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isRadioGroup)
+    }
+}
+#endif
+
 // TODO: AccessibilityDisclosureModifier
 // TODO: AccessibilityTableCellModifier
 // TODO: AccessibilityListCoreCellModifier
@@ -467,7 +501,38 @@ struct AccessibilitySliderMarkModifier<Content, Value>: AccessibilityConfigurati
 
 // TODO: AccessibilityNavigationLinkButtonModifier.Configuration
 // TODO: AccessibilityBadgedViewProvidesOwnValue
-// TODO: AccessibilityGaugeModifier
+
+// MARK: - AccessibilityGaugeModifier
+
+struct AccessibilityGaugeModifier<Content: View>: AccessibilityConfigurationModifier {
+    var configuration: Configuration
+
+    init(_ value: Double) {
+        configuration = Configuration(value: value)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityIgnoreViewResponders()
+            .accessibilityCombinedElement(options: [], ignoredTraits: [.isImage, .isStaticText])
+            .update(
+                AccessibilityProperties.ValueKey.self,
+                combining: AccessibilityValueStorage(
+                    AccessibilityBoundedNumber(
+                        value: AccessibilityNumber(floatingPoint: configuration.value),
+                        minValue: 0,
+                        maxValue: 1
+                    ),
+                    description: nil
+                )
+            )
+    }
+
+    struct Configuration {
+        var value: Double
+    }
+}
+
 // TODO: AccessibilitySidebarListModifier
 // TODO: AccessibilityButtonModifier.Configuration
 // TODO: AccessibilityDisclosureModifier.Configuration
@@ -498,7 +563,6 @@ struct AccessibilitySelectableTextModifier<Content: View>: AccessibilityConfigur
 }
 
 // TODO: AccessibilityDisclosureModifier.List.Configuration
-// TODO: AccessibilityGaugeModifier.Configuration
 // TODO: AccessibilityBadgedViewModifier.Badge
 // TODO: AccessibilityBadgedViewModifier
 // TODO: AccessibilityBadgedViewModifier.Configuration

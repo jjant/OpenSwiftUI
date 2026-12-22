@@ -1,0 +1,22 @@
+{
+  "images" : [
+    {
+      "filename" : "logo.png",
+      "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "logo_dark.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "org.openswiftuiproject.openswiftui-logo@1.0.0",
+    "version" : 1
+  }
+}

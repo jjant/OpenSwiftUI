@@ -176,6 +176,18 @@ extension UIView {
             view.forEachDescendantHost(body: body)
         }
     }
+
+    func firstDescendantWhere(_ predicate: (UIView) -> Bool) -> UIView? {
+        if predicate(self) {
+            return self
+        }
+        for view in subviews {
+            if let match = view.firstDescendantWhere(predicate) {
+                return match
+            }
+        }
+        return nil
+    }
 }
 
 // MARK: - _UIHostingView + ViewRendererHost [WIP]
@@ -187,6 +199,15 @@ extension _UIHostingView: ViewRendererHost {
     public func preferencesDidChange() {
         let preferences = viewGraph.preferenceValues()
         focusBridge.preferencesDidChange(preferences)
+        editMenuBridge.preferencesDidChange(preferences)
+        if let viewController {
+            viewController.toolbarBridge.preferencesDidChange(preferences, navigationItem: viewController.navigationItem)
+            viewController.barAppearanceBridge.preferencesDidChange(
+                preferences,
+                updateContext: viewController.barAppearanceContext
+            )
+        }
+        contextMenuBridge.preferencesDidChange(preferences)
         delegate?.hostingView(self, didChangePreferences: preferences)
         // TODO: Notify the remaining UIKit bridges.
         _openSwiftUIUnimplementedWarning()
@@ -220,7 +241,8 @@ extension _UIHostingView: ViewRendererHost {
         guard let value = base.as(type) else {
             if FocusHost.self == type {
                 return unsafeBitCast(self as any FocusHost, to: T.self)
-            // TODO: PlatformItemListHost
+            } else if PlatformItemListHost.self == type {
+                return self as? T
             } else if UIViewControllerProvider.self == type {
                 return unsafeBitCast(self as any UIViewControllerProvider, to: T.self)
             // TODO: PointerHost, WindowLayoutHost,
@@ -289,12 +311,20 @@ extension _UIHostingView: ViewRendererHost {
         environment.feedbackCache = feedbackCache
         #endif
         focusBridge.updateEnvironment(&environment)
+        editMenuBridge.update(environment: &environment)
+        contextMenuBridge.update(environment: &environment)
+        if let bridge = viewController?.barAppearanceBridge {
+            bridge.updateAllowedBars(environment.managedBarAppearances, viewGraph: viewGraph)
+            bridge.update(environment: &environment)
+        }
         delegate?.hostingView(self, didUpdate: environment)
         base.endUpdateEnvironment(environment)
     }
 
     package func updateTransform() {
         base.updateTransform()
+
+        editMenuBridge.transformDidChange()
 
         // TODO: Notify UIKit related bridges
         _openSwiftUIUnimplementedWarning()

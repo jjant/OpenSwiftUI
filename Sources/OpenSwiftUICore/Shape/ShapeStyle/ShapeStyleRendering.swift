@@ -3,12 +3,14 @@
 //  OpenSwiftUICore
 //
 //  Audited for 6.5.4
-//  Status: WIP
+//  Status: Complete
 //  ID: 3890C65F12EA82A4BC5FBD33046B67FA (SwiftUICore)
 
 package import OpenAttributeGraphShims
 package import OpenCoreGraphicsShims
 import OpenRenderBoxShims
+
+// MARK: - ShapeStyle + Rendering
 
 extension ShapeStyle {
     package typealias RenderedShape = _ShapeStyle_RenderedShape
@@ -16,6 +18,8 @@ extension ShapeStyle {
     package typealias LayerID = _ShapeStyle_LayerID
     package typealias InterpolatorGroup = _ShapeStyle_InterpolatorGroup
 }
+
+// MARK: - _ShapeStyle_RenderedShape
 
 package struct _ShapeStyle_RenderedShape {
     package enum Shape {
@@ -53,18 +57,6 @@ package struct _ShapeStyle_RenderedShape {
     }
 
     private var layerNeeds: LayerNeeds
-
-    private var bounds: CGRect {
-        switch shape {
-        case let .path(path, _):
-            let bounds = path.boundingRect
-            return bounds.isNull ? .zero : bounds
-        case let .alphaMask(mask):
-            return CGRect(origin: .zero, size: mask.size)
-        default:
-            return CGRect(origin: .zero, size: item.size)
-        }
-    }
 
     package init(
         _ shape: ShapeStyle.RenderedShape.Shape,
@@ -181,23 +173,160 @@ package struct _ShapeStyle_RenderedShape {
     }
 
     package mutating func background(_ other: inout ShapeStyle.RenderedShape) {
-        _openSwiftUIUnimplementedFailure()
+        var other = other
+        if layerNeeds.union(other.layerNeeds).contains(.backdrop) {
+            if layerNeeds.contains(.drawingGroup) {
+                item.addDrawingGroup(contentSeed: contentSeed)
+                layerNeeds.remove(.drawingGroup)
+            }
+            if other.layerNeeds.contains(.drawingGroup) {
+                other.item.addDrawingGroup(contentSeed: other.contentSeed)
+                other.layerNeeds.remove(.drawingGroup)
+            }
+        }
+        item = commitItem()
+        item.composite(other.commitItem(), above: false)
+        layerNeeds.formUnion(other.layerNeeds)
     }
 
-    private mutating func addEffect(_ effect: DisplayList.Effect) {
-        let effectItem = DisplayList.Item(
-            item.value,
-            frame: CGRect(origin: .zero, size: item.size),
-            identity: .none,
-            version: item.version
+    // MARK: - Shape Content Rendering
+
+    private mutating func renderUnstyledImage(
+        _ graphicsImage: GraphicsImage,
+        layers: inout ShapeStyle.RenderedLayers
+    ) {
+        layers.beginLayer(
+            id: .unstyled,
+            style: nil,
+            shape: &self
         )
-        item.value = .effect(effect, DisplayList(effectItem))
-        item.canonicalize(options: options)
+        item.value = .content(DisplayList.Content(
+            .image(graphicsImage),
+            seed: contentSeed
+        ))
+        layers.endLayer(shape: &self)
     }
 
-    private mutating func render(style: ShapeStyle.Pack.Style) {
+    private mutating func renderUnstyledText(
+        _ text: StyledTextContentView,
+        layers: inout ShapeStyle.RenderedLayers
+    ) {
+        let resolved = text.text
+        let renderer = text.renderer
+        layers.beginLayer(
+            id: .unstyled,
+            style: nil,
+            shape: &self
+        )
+        item.frame = resolved.frame(in: frame.size, renderer: renderer)
+            .offset(by: CGSize(frame.origin))
+        if resolved.needsRBDisplayList {
+            let list = resolved.makeRBDisplayList(
+                for: frame.size,
+                renderer: renderer,
+                deviceScale: environment.displayScale
+            )
+            var flags: RasterizationOptions.Flags = text.needsDrawingGroup ? .isAccelerated : []
+            if renderer != nil {
+                flags.insert(.highRes)
+            }
+            item = makeDrawingItem(
+                from: list,
+                offset: CGSize(item.frame.origin),
+                flags: flags
+            )
+        } else {
+            item.value = .content(DisplayList.Content(
+                .text(text, frame.size),
+                seed: contentSeed
+            ))
+        }
+        layers.endLayer(shape: &self)
+    }
+
+    private mutating func renderKeyedText(
+        _ text: StyledTextContentView,
+        style: ShapeStyle.Pack.Style,
+        name: ShapeStyle.Name,
+        layers: inout ShapeStyle.RenderedLayers
+    ) {
+        #if os(macOS)
+        // Font smoothing on macOS depends on the fill color, even in an alpha-only context.
+        // See https://developer.apple.com/documentation/coregraphics/cgcontext/setshouldsmoothfonts(_:)
+        let maskColor: ORBColor
+        switch style.fill {
+        case let .color(color):
+            maskColor = ORBColor(
+                red: color.linearRed,
+                green: color.linearGreen,
+                blue: color.linearBlue,
+                alpha: 1
+            )
+        default:
+            maskColor = environment.colorScheme == .dark ? .white : .black
+        }
+        #else
+        let maskColor = ORBColor.white
+        #endif
+        let resolved = text.text
+        let textLayers = resolved.layers(
+            for: frame.size,
+            renderer: text.renderer,
+            deviceScale: environment.displayScale
+        )
+        let offset = resolved.frameOffset()
+        var flags: RasterizationOptions.Flags = text.needsDrawingGroup ? .isAccelerated : []
+        if text.renderer != nil {
+            flags.insert(.highRes)
+        }
+        if let unstyled = textLayers.unstyled {
+            let drawing = makeDrawingItem(from: unstyled, offset: offset, flags: flags)
+            layers.beginLayer(id: .unstyled, style: nil, shape: &self)
+            item.value = drawing.value
+            item.frame.origin += CGSize(drawing.frame.origin)
+            item.frame.size = drawing.frame.size
+            layers.endLayer(shape: &self)
+        }
+        let transform = ORBDisplayListTransform()
+        func drawText(
+            list: any ORBDisplayListContents,
+            id: ShapeStyle.LayerID,
+            style: ShapeStyle.Pack.Style,
+            keyColor: ORBColor
+        ) {
+            transform.removeAll()
+            transform.addColorReplacement(from: keyColor, to: maskColor, colorSpace: .linearSRGB)
+            let mask = transform.copyApplying(toDisplayList: list)
+            let drawing = makeDrawingItem(from: mask, offset: offset, flags: flags.union(.alphaOnly))
+            layers.beginLayer(id: id, style: style, shape: &self)
+            shape = .alphaMask(drawing)
+            render(style: style)
+            layers.endLayer(shape: &self)
+        }
+        for (index, list) in textLayers.custom.reversed() {
+            drawText(
+                list: list,
+                id: .customStyle(UInt32(truncatingIfNeeded: index)),
+                style: resolved.styles[index],
+                keyColor: ORBColor(red: -1, green: -1, blue: Float(index) / 1024, alpha: ORBColor.invalidComponent)
+            )
+        }
+        if let foreground = textLayers.foreground {
+            drawText(
+                list: foreground,
+                id: .styled(name, 0),
+                style: style,
+                keyColor: .foregroundKeyColorAnyAlpha
+            )
+        }
+    }
+
+    // MARK: - Style & Shadow Rendering
+
+    fileprivate mutating func render(style: ShapeStyle.Pack.Style) {
+        let prevOpacity = opacity
         blendMode = style.blend
-        opacity = opacity * style.opacity
+        opacity = prevOpacity * style.opacity
         switch style.fill {
         case let .color(resolved):
             var resolved = resolved
@@ -231,17 +360,113 @@ package struct _ShapeStyle_RenderedShape {
         case let .vibrantMatrix(matrix):
             render(color: .white)
             render(effect: .filter(.vibrantColorMatrix(matrix)))
-        default:
-            _openSwiftUIUnimplementedFailure()
+        case .multicolor:
+            break
         }
-        // FIXME: Composite shadow layers with their opacity and blend mode.
+        guard !style.effects.isEmpty else {
+            return
+        }
+        var above = CompositedItemAccumulator(
+            version: item.version,
+            contentSeed: contentSeed,
+            options: options
+        )
+        var below = CompositedItemAccumulator(
+            version: item.version,
+            contentSeed: contentSeed,
+            options: options
+        )
+        var mayAdjustItem = (blendMode == .normal)
         for effect in style.effects {
             guard case let .shadow(shadow) = effect.kind else {
                 continue
             }
-            _openSwiftUIUnimplementedWarning()
-            addEffect(.filter(.shadow(shadow)))
+            var effectStyle = style
+            effectStyle._blend = effect._blend
+            effectStyle.opacity = shadow.kind.contains(.ignoresFill)
+                ? (prevOpacity * effect.opacity)
+                : opacity
+            let opaqueFill: Bool
+            if opacity == 1.0, style.opacity == 1.0, style.blend == .normal {
+                switch style.fill {
+                case let .color(resolved):
+                    opaqueFill = resolved.opacity == 1.0
+                case let .paint(paint):
+                    opaqueFill = paint.isOpaque
+                case .multicolor:
+                    opaqueFill = true
+                default:
+                    opaqueFill = false
+                }
+            } else {
+                opaqueFill = false
+            }
+            render(
+                shadow: shadow,
+                style: effectStyle,
+                above: &above,
+                below: &below,
+                opaqueFill: opaqueFill,
+                mayAdjustItem: &mayAdjustItem
+            )
         }
+
+        func push(layers: inout [DisplayList.Item], above: Bool) {
+            guard !layers.isEmpty else {
+                return
+            }
+            var group = DisplayList.Item(
+                .effect(.identity, DisplayList(layers)),
+                frame: frame,
+                identity: .none,
+                version: item.version
+            )
+            group.canonicalize(options: options)
+            item.composite(group, above: above)
+        }
+
+        guard !below.items.isEmpty || !below.pendingItems.isEmpty
+            || !above.items.isEmpty || !above.pendingItems.isEmpty
+        else {
+            return
+        }
+        let hadBlend = (blendMode != .normal)
+        if hadBlend {
+            addEffect(.blendMode(blendMode))
+            blendMode = .normal
+        }
+        if opacity != 1.0 {
+            addEffect(.opacity(opacity))
+            opacity = 1.0
+        }
+        if !hadBlend,
+           !layerNeeds.contains(.backdrop),
+           !above.needsBackdrop,
+           !below.needsBackdrop {
+            push(layers: &below.pendingItems, above: false)
+            push(layers: &above.pendingItems, above: true)
+            layerNeeds.insert(.drawingGroup)
+        } else {
+            if layerNeeds.contains(.drawingGroup) {
+                item.addDrawingGroup(contentSeed: contentSeed)
+                layerNeeds.remove(.drawingGroup)
+            }
+            below.commitPendingItems()
+            above.commitPendingItems()
+            push(layers: &below.items, above: false)
+            push(layers: &above.items, above: true)
+        }
+    }
+
+    private mutating func addEffect(_ effect: DisplayList.Effect) {
+        let effectItem = DisplayList.Item(
+            item.value,
+            frame: CGRect(origin: .zero, size: item.size),
+            identity: .none,
+            version: item.version
+        )
+        item.value = .effect(effect, DisplayList(effectItem))
+        item.canonicalize(options: options)
     }
 
     private mutating func render(color: Color.Resolved) {
@@ -352,22 +577,7 @@ package struct _ShapeStyle_RenderedShape {
             contentSeed: contentSeed,
             options: options
         )
-        #if os(macOS)
         material.visitLayers(&layers)
-        #else
-        switch material.id {
-        #if os(iOS)
-        case let .layers(materialLayers):
-            materialLayers.visit(&layers)
-        #endif
-        #if os(iOS) || os(visionOS)
-        case .intelligenceLightSource_Unreactive, .intelligenceLightSource_AudioReactive:
-            material.visitIntelligenceLightSourceLayers(&layers)
-        #endif
-        default:
-            material.visitCoreMaterialLayers(&layers)
-        }
-        #endif
         let value: DisplayList.Item.Value
         switch layers.items.count {
         case 0: value = .empty
@@ -396,6 +606,144 @@ package struct _ShapeStyle_RenderedShape {
             layerNeeds.insert(.backdrop)
         }
     }
+
+    private mutating func render(
+        shadow: ResolvedShadowStyle,
+        style: ShapeStyle.Pack.Style,
+        above: inout CompositedItemAccumulator,
+        below: inout CompositedItemAccumulator,
+        opaqueFill: Bool,
+        mayAdjustItem: inout Bool
+    ) {
+        if mayAdjustItem, opaqueFill, !layerNeeds.contains(.backdrop) {
+            mayAdjustItem = false
+            addEffect(.filter(.shadow(shadow)))
+            if shadow.kind == .drop, shadow.midpoint == 0.5, style.blend == .normal {
+                switch shape {
+                case .path, .empty:
+                    return
+                default:
+                    break
+                }
+            }
+            layerNeeds.insert(.drawingGroup)
+            return
+        }
+        let isInner = shadow.kind.contains(.inner)
+        let ignoresFill = opaqueFill || shadow.kind.contains(.ignoresFill)
+        var shadowShape = ShapeStyle.RenderedShape(
+            shape,
+            frame: CGRect(origin: .zero, size: frame.size),
+            identity: .none,
+            version: item.version,
+            contentSeed: contentSeed,
+            options: options,
+            environment: _environment
+        )
+        if !isInner, !ignoresFill {
+            switch style.fill {
+            case let .color(color):
+                shadowShape.render(color: color)
+            case let .paint(paint):
+                if paint.isOpaque {
+                    shadowShape.render(color: .white)
+                } else {
+                    shadowShape.render(paint: paint)
+                }
+            default:
+                shadowShape.render(color: .white)
+            }
+        } else {
+            shadowShape.render(color: .white)
+        }
+        var shadowFilter = shadow
+        shadowFilter.color.opacity *= style.opacity
+        shadowFilter.kind.insert(.only)
+        if !ignoresFill {
+            shadowFilter.kind.insert(.nonOpaque)
+        }
+        shadowShape.addEffect(.filter(.shadow(shadowFilter)))
+        if !ignoresFill || shadow.kind.contains(.requiresKnockout) {
+            let clipOptions: GraphicsContext.ClipOptions
+            if isInner {
+                var cutoutShape = ShapeStyle.RenderedShape(
+                    .path(Path(bounds), FillStyle()),
+                    frame: CGRect(origin: .zero, size: shadowShape.frame.size),
+                    identity: .none,
+                    version: item.version,
+                    contentSeed: contentSeed,
+                    options: options,
+                    environment: shadowShape._environment
+                )
+                if shadow.kind.contains(.ignoresFill) {
+                    cutoutShape.render(color: .white)
+                } else {
+                    switch style.fill {
+                    case let .color(color):
+                        cutoutShape.render(color: color)
+                    case let .paint(paint):
+                        if paint.isOpaque {
+                            cutoutShape.render(color: .white)
+                        } else {
+                            cutoutShape.render(paint: paint)
+                        }
+                    default:
+                        cutoutShape.render(color: .white)
+                    }
+                }
+                shadowShape.background(&cutoutShape)
+                clipOptions = []
+            } else {
+                clipOptions = .inverse
+            }
+            let offset = CGPoint(
+                x: -shadowShape.item.frame.origin.x,
+                y: -shadowShape.item.frame.origin.y
+            )
+            if case var .path(path, fillStyle) = shape {
+                if offset != .zero {
+                    path = path.applying(CGAffineTransform(translationX: offset.x, y: offset.y))
+                }
+                shadowShape.addEffect(.clip(path, fillStyle, clipOptions))
+            } else {
+                var maskShape = ShapeStyle.RenderedShape(
+                    shape,
+                    frame: CGRect(origin: offset, size: shadowShape.frame.size),
+                    identity: .none,
+                    version: item.version,
+                    contentSeed: contentSeed,
+                    options: options,
+                    environment: shadowShape._environment
+                )
+                maskShape.render(color: .white)
+                let maskItem = maskShape.commitItem()
+                shadowShape.addEffect(.mask(DisplayList(maskItem), clipOptions))
+            }
+            if isInner {
+                shadowShape.addEffect(.compositingGroup)
+            }
+        }
+        let shadowItem = shadowShape.commitItem()
+        if isInner {
+            above.add(item: shadowItem, blend: style.blend)
+        } else {
+            below.add(item: shadowItem, blend: style.blend)
+        }
+    }
+
+    private var bounds: CGRect {
+        switch shape {
+        case let .path(path, _):
+            let bounds = path.boundingRect
+            return bounds.isNull ? .zero : bounds
+        case let .alphaMask(mask):
+            return CGRect(origin: .zero, size: mask.size)
+        default:
+            return CGRect(origin: .zero, size: item.size)
+        }
+    }
+
+    // MARK: - Vector Glyph & Drawing Helpers
 
     private mutating func renderVectorGlyph(
         _ glyph: ResolvedVectorGlyph,
@@ -541,7 +889,7 @@ package struct _ShapeStyle_RenderedShape {
                         in: list.state,
                         color: .white,
                         opacity: 1,
-                        blendMode: .init(rawValue: 0),
+                        blendMode: .normal,
                         flags: [.includeClips]
                     )
                     shape = .alphaMask(makeDrawingItem(
@@ -562,99 +910,6 @@ package struct _ShapeStyle_RenderedShape {
         #endif
     }
 
-    private mutating func renderUnstyledImage(
-        _ graphicsImage: GraphicsImage,
-        layers: inout ShapeStyle.RenderedLayers
-    ) {
-        layers.beginLayer(
-            id: .unstyled,
-            style: nil,
-            shape: &self
-        )
-        item.value = .content(DisplayList.Content(
-            .image(graphicsImage),
-            seed: contentSeed
-        ))
-        layers.endLayer(shape: &self)
-    }
-
-    private mutating func renderKeyedText(
-        _ text: StyledTextContentView,
-        style: ShapeStyle.Pack.Style,
-        name: ShapeStyle.Name,
-        layers: inout ShapeStyle.RenderedLayers
-    ) {
-        #if os(macOS)
-        // Font smoothing on macOS depends on the fill color, even in an alpha-only context.
-        // See https://developer.apple.com/documentation/coregraphics/cgcontext/setshouldsmoothfonts(_:)
-        let maskColor: ORBColor
-        switch style.fill {
-        case let .color(color):
-            maskColor = ORBColor(
-                red: color.linearRed,
-                green: color.linearGreen,
-                blue: color.linearBlue,
-                alpha: 1
-            )
-        default:
-            maskColor = environment.colorScheme == .dark ? .white : .black
-        }
-        #else
-        let maskColor = ORBColor.white
-        #endif
-        let resolved = text.text
-        let textLayers = resolved.layers(
-            for: frame.size,
-            renderer: text.renderer,
-            deviceScale: environment.displayScale
-        )
-        let offset = resolved.frameOffset()
-        var flags: RasterizationOptions.Flags = text.needsDrawingGroup ? .isAccelerated : []
-        if text.renderer != nil {
-            flags.insert(.highRes)
-        }
-        if let unstyled = textLayers.unstyled {
-            let drawing = makeDrawingItem(from: unstyled, offset: offset, flags: flags)
-            layers.beginLayer(id: .unstyled, style: nil, shape: &self)
-            item.value = drawing.value
-            item.frame.origin += CGSize(drawing.frame.origin)
-            item.frame.size = drawing.frame.size
-            layers.endLayer(shape: &self)
-        }
-        let transform = ORBDisplayListTransform()
-        func drawStyled(
-            list: any ORBDisplayListContents,
-            id: ShapeStyle.LayerID,
-            style: ShapeStyle.Pack.Style,
-            keyColor: ORBColor
-        ) {
-            transform.removeAll()
-            transform.addColorReplacement(from: keyColor, to: maskColor, colorSpace: .linearSRGB)
-            let mask = transform.copyApplying(toDisplayList: list)
-            let drawing = makeDrawingItem(from: mask, offset: offset, flags: flags.union(.alphaOnly))
-            layers.beginLayer(id: id, style: style, shape: &self)
-            shape = .alphaMask(drawing)
-            render(style: style)
-            layers.endLayer(shape: &self)
-        }
-        for (index, list) in textLayers.custom.reversed() {
-            drawStyled(
-                list: list,
-                id: .customStyle(UInt32(truncatingIfNeeded: index)),
-                style: resolved.styles[index],
-                keyColor: ORBColor(red: -1, green: -1, blue: Float(index) / 1024, alpha: ORBColor.invalidComponent)
-            )
-        }
-        if let foreground = textLayers.foreground {
-            drawStyled(
-                list: foreground,
-                id: .styled(name, 0),
-                style: style,
-                keyColor: .foregroundKeyColorAnyAlpha
-            )
-        }
-    }
-
     private func makeDrawingItem(
         from list: any ORBDisplayListContents,
         offset: CGSize,
@@ -672,31 +927,465 @@ package struct _ShapeStyle_RenderedShape {
             version: item.version
         )
     }
+}
 
-    private mutating func renderUnstyledText(
-        _ text: StyledTextContentView,
-        layers: inout ShapeStyle.RenderedLayers
-    ) {
-        let resolved = text.text
-        let renderer = text.renderer
-        layers.beginLayer(
-            id: .unstyled,
-            style: nil,
-            shape: &self
-        )
-        item.frame = resolved.frame(in: frame.size, renderer: renderer)
-            .offset(by: CGSize(frame.origin))
-        if resolved.needsRBDisplayList {
-            _openSwiftUIUnimplementedFailure()
-        } else {
-            item.value = .content(DisplayList.Content(
-                .text(text, frame.size),
-                seed: contentSeed
-            ))
+// MARK: - CompositedItemAccumulator
+
+private struct CompositedItemAccumulator {
+    var version: DisplayList.Version
+    var contentSeed: DisplayList.Seed
+    var options: DisplayList.Options
+    var items: [DisplayList.Item] = []
+    var pendingItems: [DisplayList.Item] = []
+    var pendingBlend: GraphicsBlendMode = .normal
+    var needsBackdrop: Bool = false
+
+    mutating func commitPendingItems() {
+        guard !pendingItems.isEmpty else {
+            return
         }
-        layers.endLayer(shape: &self)
+        var groupFrame = pendingItems[0].frame
+        for index in 1 ..< pendingItems.count {
+            groupFrame = groupFrame.union(pendingItems[index].frame)
+        }
+        for index in pendingItems.indices {
+            pendingItems[index].frame.origin -= CGSize(groupFrame.origin)
+        }
+        var item = DisplayList.Item(
+            .effect(.identity, DisplayList(pendingItems)),
+            frame: groupFrame,
+            identity: .none,
+            version: version
+        )
+        item.canonicalize(options: options)
+        item.addDrawingGroup(contentSeed: contentSeed)
+        if pendingBlend != .normal {
+            let origin = item.frame.origin
+            item.frame.origin = .zero
+            item = DisplayList.Item(
+                .effect(.blendMode(pendingBlend), DisplayList(item)),
+                frame: CGRect(origin: origin, size: item.size),
+                identity: .none,
+                version: version
+            )
+        }
+        items.append(item)
+        pendingItems.removeAll(keepingCapacity: true)
+    }
+
+    mutating func add(item: DisplayList.Item, blend: GraphicsBlendMode) {
+        if pendingItems.isEmpty || pendingBlend != blend {
+            commitPendingItems()
+            pendingBlend = blend
+        }
+        pendingItems.append(item)
+        if !needsBackdrop, blend != .normal {
+            needsBackdrop = true
+        }
     }
 }
+
+// MARK: - _ShapeStyle_RenderedLayers
+
+package struct _ShapeStyle_RenderedLayers {
+    private var group: ShapeStyle.InterpolatorGroup?
+
+    private enum Layers {
+        case empty
+        case item(DisplayList.Item)
+        case items([DisplayList.Item])
+    }
+
+    private var layers: Layers = .empty
+
+    init(group: ShapeStyle.InterpolatorGroup?) {
+        self.group = group
+    }
+
+    mutating func commit(
+        shape: inout ShapeStyle.RenderedShape,
+        options: DisplayList.Options
+    ) -> DisplayList {
+        if let group {
+            while let removed = group.removeNextRemainingLayer() {
+                let savedShape = shape.shape
+                shape.shape = .empty
+                shape.interpolatorData = (group, removed.serial)
+                if let style = removed.style {
+                    shape.render(style: style)
+                }
+                endLayer(shape: &shape)
+                shape.shape = savedShape
+            }
+        }
+        defer { layers = .empty }
+        switch layers {
+        case .empty:
+            return .init()
+        case let .item(item):
+            let displayList = DisplayList(item)
+            return displayList
+        case let .items(items):
+            let displayList = DisplayList(items)
+            var item = DisplayList.Item(
+                .effect(.identity, displayList),
+                frame: shape.frame,
+                identity: shape.item.identity,
+                version: shape.item.version
+            )
+            item.canonicalize(options: options)
+            return DisplayList(item)
+        }
+    }
+
+    mutating func beginLayer(
+        id: ShapeStyle.LayerID,
+        style: ShapeStyle.Pack.Style?,
+        shape: inout ShapeStyle.RenderedShape
+    ) {
+        guard let group else {
+            return
+        }
+        while true {
+            switch group.addLayer(id: id, style: style) {
+            case let .layer(layerGroup, serial):
+                shape.interpolatorData = (layerGroup, serial)
+                return
+            case let .removed(removedStyle, layerGroup, serial):
+                let savedShape = shape.shape
+                shape.shape = .empty
+                shape.interpolatorData = (layerGroup, serial)
+                if let removedStyle {
+                    shape.render(style: removedStyle)
+                }
+                endLayer(shape: &shape)
+                shape.shape = savedShape
+            }
+        }
+    }
+
+    mutating func endLayer(shape: inout ShapeStyle.RenderedShape) {
+        var newItem = shape.commitItem()
+        switch layers {
+        case .empty:
+            layers = .item(newItem)
+        case let .item(item):
+            var oldItem = item
+            let offset = CGSize(shape.frame.origin)
+            oldItem.frame.origin -= offset
+            oldItem.identity = .none
+            newItem.frame.origin -= offset
+            newItem.identity = .none
+            layers = .items([
+                oldItem,
+                newItem,
+            ])
+        case let .items(items):
+            var items = items
+            let offset = CGSize(shape.frame.origin)
+            newItem.frame.origin -= offset
+            newItem.identity = .none
+            items.append(newItem)
+            layers = .items(items)
+        }
+    }
+}
+
+// MARK: - _ShapeStyle_LayerID
+
+package enum _ShapeStyle_LayerID: Equatable {
+    case unstyled
+    case styled(ShapeStyle.Name, UInt16)
+    case customStyle(UInt32)
+    case named(String?)
+}
+
+// MARK: - _ShapeStyle_InterpolatorGroup
+
+final package class _ShapeStyle_InterpolatorGroup: DisplayList.InterpolatorGroup {
+    private struct Layer {
+        let id: ShapeStyle.LayerID
+        let serial: UInt32
+        var style: ShapeStyle.Pack.Style?
+        var state: DisplayList.InterpolatorLayer
+        var isRemoved: Bool
+    }
+
+    private var layers: [Layer] = []
+
+    private var contentsScale: Float = .zero
+
+    private var rasterizationOptions: RasterizationOptions = .init()
+
+    private var serial: UInt32 = .zero
+
+    private var cursor: Int32 = .zero
+
+    deinit {
+        reset()
+    }
+
+    fileprivate enum AddLayerResult {
+        case layer(group: DisplayList.InterpolatorGroup, serial: UInt32)
+        case removed(style: ShapeStyle.Pack.Style?, group: DisplayList.InterpolatorGroup, serial: UInt32)
+    }
+
+    fileprivate func addLayer(
+        id: ShapeStyle.LayerID,
+        style: ShapeStyle.Pack.Style?
+    ) -> AddLayerResult {
+        let index = Int(cursor)
+        cursor += 1
+        if index < layers.count {
+            let layerSerial = layers[index].serial
+            if layers[index].id == id {
+                layers[index].style = style
+                layers[index].isRemoved = false
+                return .layer(group: self, serial: layerSerial)
+            } else {
+                layers[index].isRemoved = true
+                let removedStyle = layers[index].style
+                return .removed(style: removedStyle, group: self, serial: layerSerial)
+            }
+        } else {
+            let newSerial = serial
+            serial &+= 1
+            layers.append(
+                Layer(
+                    id: id,
+                    serial: newSerial,
+                    style: style,
+                    state: .init(),
+                    isRemoved: false
+                )
+            )
+            return .layer(group: self, serial: newSerial)
+        }
+    }
+
+    fileprivate func removeNextRemainingLayer() -> (serial: UInt32, style: ShapeStyle.Pack.Style?)? {
+        let index = Int(cursor)
+        guard index < layers.count else {
+            cursor = 0
+            return nil
+        }
+        cursor += 1
+        layers[index].isRemoved = true
+        return (layers[index].serial, layers[index].style)
+    }
+
+    override func reset() {
+        for index in layers.indices {
+            layers[index].state.reset()
+        }
+    }
+
+    override func nextUpdate(after time: Time) -> Time {
+        var nextUpdate = Time.infinity
+        for layer in layers {
+            nextUpdate.formMin(layer.state.nextUpdate(after: time))
+        }
+        return nextUpdate
+    }
+
+    override var isAnimating: Bool {
+        layers.contains { $0.state.isAnimating }
+    }
+
+    override var features: DisplayList.Features {
+        layers.reduce(into: []) { features, layer in
+            features.formUnion(layer.state.features)
+        }
+    }
+
+    override var properties: DisplayList.Properties {
+        layers.reduce(into: []) { properties, layer in
+            properties.formUnion(layer.state.properties)
+        }
+    }
+
+    override func update(
+        contentSeed: DisplayList.Seed,
+        transition: ContentTransition,
+        animation: Animation?,
+        listener: AnimationListener?,
+        contentsScale: Float,
+        rasterizationOptions: RasterizationOptions,
+        supportsVFD: Bool
+    ) {
+        let scaleChanged = self.contentsScale != contentsScale
+        if scaleChanged {
+            self.contentsScale = contentsScale
+        }
+        var index = 0
+        while index < layers.count {
+            layers[index].state.update(
+                contentSeed: contentSeed,
+                transition: transition,
+                animation: animation,
+                listener: listener,
+                supportsVFD: supportsVFD
+            )
+            if layers[index].isRemoved, !layers[index].state.isAnimating {
+                layers.remove(at: index)
+            } else {
+                if scaleChanged {
+                    layers[index].state.invalidateContentsScale()
+                }
+                index += 1
+            }
+        }
+        self.rasterizationOptions = rasterizationOptions
+    }
+
+    override func rewriteInterpolation(
+        serial: UInt32,
+        list: inout DisplayList,
+        time: Attribute<Time>,
+        frame: CGRect,
+        contentOrigin: CGPoint,
+        contentOffset: CGSize,
+        version: DisplayList.Version
+    ) -> Bool {
+        guard let index = layers.firstIndex(where: { $0.serial == serial }) else {
+            list = DisplayList()
+            return false
+        }
+        layers[index].state.setDisplayList(list, origin: contentOrigin)
+        guard layers[index].state.isAnimating else {
+            return false
+        }
+        let currentTime = time.value
+        if layers[index].state.time != currentTime {
+            layers[index].state.time = currentTime
+            layers[index].state.needsUpdate = true
+        }
+        ViewGraph.current.nextUpdate.views.at(time.value)
+        layers[index].state.updateInterpolators(
+            contentsScale: contentsScale,
+            maxDuration: maxDuration
+        )
+        return layers[index].state.updateOutput(
+            list: &list,
+            frame: frame,
+            contentOffset: contentOffset,
+            version: version,
+            rasterizationOptions: rasterizationOptions
+        )
+    }
+}
+
+// MARK: - ShapeStyle.Pack.Style + draw
+
+extension ShapeStyle.Pack.Style {
+    package func draw(
+        _ path: Path,
+        style: PathDrawingStyle,
+        in ctx: GraphicsContext,
+        bounds: CGRect?
+    ) {
+        // TODO: In SwiftUI 6.x / 7.x (through 6.5.4 / 7.2.5), this loop mutates a
+        // per-iteration value copy of `ctx` and discards it without drawing into it,
+        // making style shadow effects a no-op here. Fixed in iOS 27 / SwiftUI 8
+        // by compositing each shadow layer via `beginLayer` / `clip` / `Fill.draw`.
+        for effect in effects.reversed() {
+            var effectContext = ctx
+            effectContext.opacity *= Double(opacity)
+            if case let .blendMode(mode) = effect.blend {
+                effectContext.blendMode = mode
+            }
+            switch effect.kind {
+            case .none:
+                break
+            case let .shadow(shadow):
+                if shadow.kind.contains(.ignoresFill) {
+                    effectContext.opacity = ctx.opacity
+                }
+                effectContext.addFilter(
+                    GraphicsContext.Filter(
+                        storage: .resolvedShadow(
+                            .init(
+                                color: shadow.color,
+                                radius: shadow.radius,
+                                offset: shadow.offset,
+                                midpoint: 0.5,
+                                blend: .normal,
+                                options: []
+                            )
+                        )
+                    )
+                )
+            }
+        }
+        var context = ctx
+        context.opacity *= Double(opacity)
+        if case let .blendMode(mode) = blend {
+            context.blendMode = mode
+        }
+        fill.draw(path, style: style, in: &context, bounds: bounds)
+    }
+}
+
+// MARK: - ShapeStyle.Pack.Fill + draw
+
+extension ShapeStyle.Pack.Fill {
+    fileprivate func draw(
+        _ path: Path,
+        style: PathDrawingStyle,
+        in ctx: inout GraphicsContext,
+        bounds: CGRect?
+    ) {
+        switch self {
+        case let .color(color):
+            ctx.draw(path, with: GraphicsContext.ResolvedShading.color(color), style: style)
+        case let .paint(paint):
+            paint.draw(path: path, style: style, in: ctx, bounds: bounds)
+        case let .foregroundMaterial(color, material):
+            let effects = material.resolveEffects()
+            let bounds = bounds ?? path.boundingRect
+            var ctx = ctx
+            for effect in effects {
+                switch effect {
+                case let .opacity(alpha):
+                    ctx.opacity = Double(alpha)
+                case let .blendMode(.blendMode(mode)):
+                    ctx.blendMode = mode
+                case let .filter(filter):
+                    ctx.addFilter(filter, in: bounds)
+                default:
+                    break
+                }
+            }
+            ctx.draw(path, with: GraphicsContext.ResolvedShading.color(color), style: style)
+        case let .backgroundMaterial(material):
+            var ctx = ctx
+            ctx.clip(to: path, opacity: 1, style: style, options: .init())
+            let bounds = bounds ?? path.boundingRect
+            var renderer = MaterialRenderer(ctx: ctx, bounds: bounds)
+            material.visitLayers(&renderer)
+        case let .vibrantColor(color):
+            var ctx = ctx
+            ctx.clip(to: path, opacity: 1, style: style, options: .init())
+            ctx.addFilter(
+                GraphicsContext.Filter(storage: .colorMatrix(color.colorMatrix, premultiplied: false))
+            )
+            let bounds = bounds ?? path.boundingRect
+            ctx.draw(Path(bounds), with: .backdrop, style: .fill(FillStyle()))
+        case let .vibrantMatrix(matrix):
+            var ctx = ctx
+            ctx.clip(to: path, opacity: 1, style: style, options: .init())
+            ctx.addFilter(
+                GraphicsContext.Filter(storage: .colorMatrix(matrix, premultiplied: false))
+            )
+            let bounds = bounds ?? path.boundingRect
+            ctx.draw(Path(bounds), with: .backdrop, style: .fill(FillStyle()))
+        case .multicolor:
+            break
+        }
+    }
+}
+
+// MARK: - MaterialLayers
 
 private struct MaterialLayers: MaterialLayerVisitor {
     var size: CGSize
@@ -743,6 +1432,8 @@ private struct MaterialLayers: MaterialLayerVisitor {
     }
 }
 
+// MARK: - MaterialRenderer
+
 private struct MaterialRenderer: MaterialLayerVisitor {
     var ctx: GraphicsContext
     var bounds: CGRect
@@ -777,154 +1468,5 @@ private struct MaterialRenderer: MaterialLayerVisitor {
                 break
             }
         }
-    }
-}
-
-package struct _ShapeStyle_RenderedLayers {
-    var group: ShapeStyle.InterpolatorGroup?
-
-    private enum Layers {
-        case empty
-        case item(DisplayList.Item)
-        case items([DisplayList.Item])
-    }
-
-    private var layers: Layers = .empty
-
-    init(group: ShapeStyle.InterpolatorGroup?) {
-        self.group = group
-    }
-
-    mutating func commit(
-        shape: inout ShapeStyle.RenderedShape,
-        options: DisplayList.Options
-    ) -> DisplayList {
-        if let group {
-            _openSwiftUIUnimplementedWarning()
-        }
-        defer { layers = .empty }
-        switch layers {
-        case .empty:
-            return .init()
-        case let .item(item):
-            let displayList = DisplayList(item)
-            return displayList
-        case let .items(items):
-            let displayList = DisplayList(items)
-            var item = DisplayList.Item(
-                .effect(.identity, displayList),
-                frame: shape.frame,
-                identity: shape.item.identity,
-                version: shape.item.version
-            )
-            item.canonicalize(options: options)
-            return DisplayList(item)
-        }
-    }
-
-    mutating func beginLayer(
-        id: ShapeStyle.LayerID,
-        style: ShapeStyle.Pack.Style?,
-        shape: inout ShapeStyle.RenderedShape
-    ) {
-        guard let group else {
-            return
-        }
-        // FIXME
-        guard case let .interpolatorData(group: group, serial: serial) = group.addLayer(id: id, style: style) else {
-            _openSwiftUIUnimplementedWarning()
-            return
-        }
-//        shape.interpolatorData = (group, serial)
-        _openSwiftUIUnimplementedWarning()
-    }
-
-    mutating func endLayer(shape: inout ShapeStyle.RenderedShape) {
-        var newItem = shape.commitItem()
-        switch layers {
-        case .empty:
-            layers = .item(newItem)
-        case let .item(item):
-            var oldItem = item
-            let offset = CGSize(shape.frame.origin)
-            oldItem.frame.origin -= offset
-            oldItem.identity = .none
-            newItem.frame.origin -= offset
-            newItem.identity = .none
-            layers = .items([
-                oldItem,
-                newItem,
-            ])
-        case let .items(items):
-            var items = items
-            let offset = CGSize(shape.frame.origin)
-            newItem.frame.origin -= offset
-            newItem.identity = .none
-            items.append(newItem)
-            layers = .items(items)
-        }
-    }
-}
-
-// MARK: - _ShapeStyle_LayerID
-
-package enum _ShapeStyle_LayerID: Equatable {
-    case unstyled
-    case styled(ShapeStyle.Name, UInt16)
-    case customStyle(UInt32)
-    case named(String?)
-}
-
-final package class _ShapeStyle_InterpolatorGroup: DisplayList.InterpolatorGroup {
-    private struct Layer {
-        let id: ShapeStyle.LayerID
-        let serial: UInt32
-        var style: ShapeStyle.Pack.Style
-        var state: DisplayList.InterpolatorLayer
-        var isRemoved:Bool
-    }
-
-    private var layers: [Layer] = []
-
-    var contentsScale: Float = .zero
-
-    // FIXME
-    var rasterizationOptions: RasterizationOptions = .init()
-
-    var serial: UInt32 = .zero
-
-    var cursor: Int32 = .zero
-
-    fileprivate enum AddLayerResult {
-        case interpolatorData(group: DisplayList.InterpolatorGroup, serial: UInt32)
-        case none // FIXME
-    }
-
-    fileprivate func addLayer(
-        id: ShapeStyle.LayerID,
-        style: ShapeStyle.Pack.Style?
-    ) -> AddLayerResult {
-        _openSwiftUIUnimplementedWarning()
-        return .interpolatorData(group: .init(), serial: 0)
-    }
-
-    override func nextUpdate(after time: Time) -> Time {
-        var nextUpdate = Time.infinity
-        for layer in layers {
-            nextUpdate.formMin(layer.state.nextUpdate(after: time))
-        }
-        return nextUpdate
-    }
-}
-
-
-extension ShapeStyle.Pack.Style {
-    package func draw(
-        _ path: Path,
-        style: PathDrawingStyle,
-        in ctx: GraphicsContext,
-        bounds: CGRect?
-    ) {
-        _openSwiftUIUnimplementedFailure()
     }
 }

@@ -79,10 +79,10 @@ extension ContentStyle.MaterialStyle {
     }
 }
 
-#if os(macOS)
 // MARK: - Material.ResolvedMaterial
 
 extension Material.ResolvedMaterial {
+    #if os(macOS)
     @AtomicBox
     private static var materialCache: MaterialLayerCache = {
         let definitions = MaterialLayerCache.materialsData().flatMap {
@@ -90,8 +90,10 @@ extension Material.ResolvedMaterial {
         }
         return MaterialLayerCache(definitions: definitions)
     }()
+    #endif
 
     package func visitLayers<V: MaterialLayerVisitor>(_ visitor: inout V) {
+        #if os(macOS)
         switch id {
         case .coreMaterial:
             visitCoreMaterialLayers(&visitor)
@@ -107,9 +109,24 @@ extension Material.ResolvedMaterial {
                 visitor.visit(layer: layer)
             }
         }
+        #else
+        switch id {
+        #if os(iOS)
+        case let .layers(layers):
+            layers.visit(&visitor)
+        #endif
+        #if os(iOS) || os(visionOS)
+        case .intelligenceLightSource_Unreactive, .intelligenceLightSource_AudioReactive:
+            visitIntelligenceLightSourceLayers(&visitor)
+        #endif
+        default:
+            visitCoreMaterialLayers(&visitor)
+        }
+        #endif
     }
 }
 
+#if os(macOS)
 // MARK: - MaterialLayerCache
 
 private struct MaterialLayerCache {
@@ -139,7 +156,7 @@ private struct MaterialLayerCache {
     }
 
     static func materialsData() -> Data? {
-        guard let url = Bundle(identifier: "com.apple.SwiftUI")?
+        guard let url = Bundle.openSwiftUI?
             .url(forResource: "mac-materials", withExtension: "json") else {
             return nil
         }
@@ -314,11 +331,11 @@ private struct MaterialBaseColorKey: EnvironmentKey {
     static var defaultValue: Color? { nil }
 }
 
-@available(visionOS 1.0, *)
+@available(OpenSwiftUI_v5_0, *)
 @available(iOS, unavailable)
 @available(macOS, unavailable)
-@available(tvOS, unavailable)
 @available(watchOS, unavailable)
+@available(tvOS, unavailable)
 extension EnvironmentValues {
     @usableFromInline
     var materialBaseColor: Color? {

@@ -191,13 +191,6 @@ let bridgeFramework = envStringValue("OPENSWIFTUI_BRIDGE_FRAMEWORK", default: "S
 // Workaround iOS CI build issue (We need to disable this on iOS CI)
 let supportMultiProducts: Bool = envBoolValue("SUPPORT_MULTI_PRODUCTS", default: true)
 
-/// CGFloat and CGRect def in CFCGTypes.h will conflict with Foundation's CGSize/CGRect def on Linux.
-/// macOS: true -> no issue
-/// macOS: false -> use Swift implementation with OpenCoreGraphics Swift CGPath
-/// Linux: true + No CGPathRef support in ORBPath -> confilict with Foundation def
-/// Linux: false -> use Swift implementation with OpenCoreGraphics Swift CGPath
-let cfCGTypes = envBoolValue("CF_CGTYPES", default: buildForDarwinPlatform)
-
 // MARK: - Shared Settings
 
 var sharedCSettings: [CSetting] = [
@@ -227,8 +220,7 @@ var sharedSwiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("InternalImportsByDefault"),
     .enableUpcomingFeature("InferSendableFromCaptures"),
     .enableExperimentalFeature("Extern"),
-    // FIXME: -unavailable-decl-optimization=stub is not working somehow (eg. Color.vibrancy). Dig into this later
-    .unsafeFlags(["-unavailable-decl-optimization=stub"]),
+    .unsafeFlags(["-Xfrontend", "-unavailable-decl-optimization=stub"]),
     .swiftLanguageMode(.v5),
 
     .define("OPENSWIFTUI_RELEASE_\(releaseVersion)"),
@@ -378,15 +370,6 @@ if enablePrivateImports {
 
 if enableRuntimeConcurrencyCheck {
     sharedSwiftSettings.append(.define("OPENSWIFTUI_ENABLE_RUNTIME_CONCURRENCY_CHECK"))
-}
-
-if cfCGTypes {
-    sharedCSettings.append(.define("OPENSWIFTUI_CF_CGTYPES"))
-    sharedCxxSettings.append(.define("OPENSWIFTUI_CF_CGTYPES"))
-    sharedSwiftSettings.append(.define("OPENSWIFTUI_CF_CGTYPES"))
-    sharedCSettings.append(.define("OPENRENDERBOX_CF_CGTYPES"))
-    sharedCxxSettings.append(.define("OPENRENDERBOX_CF_CGTYPES"))
-    sharedSwiftSettings.append(.define("OPENRENDERBOX_CF_CGTYPES"))
 }
 
 if computeCondition {
@@ -575,7 +558,9 @@ extension [SwiftSetting] {
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v1_0:\(ignoreAvailability ? minimumVersion : "iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v1_4:\(ignoreAvailability ? minimumVersion : "iOS 13.4, macOS 10.15.4, tvOS 13.4, watchOS 6.2")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v2_0:\(ignoreAvailability ? minimumVersion : "iOS 14.0, macOS 11.0, tvOS 14.0, watchOS 7.0")"),
+            .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_iOS_v2_0:\(ignoreAvailability ? minimumVersion : "iOS 14.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_macOS_v2_0:\(ignoreAvailability ? minimumVersion : "macOS 11.0")"),
+            .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_tvOS_v2_0:\(ignoreAvailability ? minimumVersion : "tvOS 14.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v2_1:\(ignoreAvailability ? minimumVersion : "iOS 14.2, macOS 11.0, tvOS 14.1, watchOS 7.1")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v2_3:\(ignoreAvailability ? minimumVersion : "iOS 14.5, macOS 11.3, tvOS 14.5, watchOS 7.4")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v3_0:\(ignoreAvailability ? minimumVersion : "iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0")"),
@@ -585,16 +570,19 @@ extension [SwiftSetting] {
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v3_4:\(ignoreAvailability ? minimumVersion : "iOS 15.4, macOS 12.3, tvOS 15.4, watchOS 8.5")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v4_0:\(ignoreAvailability ? minimumVersion : "iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_iOS_v4_0:\(ignoreAvailability ? minimumVersion : "iOS 16.0")"),
+            .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_tvOS_v4_0:\(ignoreAvailability ? minimumVersion : "tvOS 16.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_watchOS_v4_0:\(ignoreAvailability ? minimumVersion : "watchOS 9.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v4_1:\(ignoreAvailability ? minimumVersion : "iOS 16.1, macOS 13.0, tvOS 16.1, watchOS 9.1")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v4_4:\(ignoreAvailability ? minimumVersion : "iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v5_0:\(ignoreAvailability ? minimumVersion : "iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0")"),
+            .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_tvOS_v5_0:\(ignoreAvailability ? minimumVersion : "tvOS 17.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_watchOS_v5_0:\(ignoreAvailability ? minimumVersion : "watchOS 10.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v5_1:\(ignoreAvailability ? minimumVersion : "iOS 17.1, macOS 14.1, tvOS 17.1, watchOS 10.1, visionOS 1.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v5_2:\(ignoreAvailability ? minimumVersion : "iOS 17.2, macOS 14.2, tvOS 17.2, watchOS 10.2, visionOS 1.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v5_4:\(ignoreAvailability ? minimumVersion : "iOS 17.4, macOS 14.4, tvOS 17.4, watchOS 10.4, visionOS 1.1")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v5_5:\(ignoreAvailability ? minimumVersion : "iOS 17.5, macOS 14.5, tvOS 17.5, watchOS 10.5, visionOS 1.2")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v6_0:\(ignoreAvailability ? minimumVersion : "iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0")"),
+            .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_tvOS_v6_0:\(ignoreAvailability ? minimumVersion : "tvOS 18.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v7_0:\(ignoreAvailability ? minimumVersion : "iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0")"),
             .enableExperimentalFeature("AvailabilityMacro=OpenSwiftUI_v8_0:\(ignoreAvailability ? minimumVersion : "iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0")"),
             .enableExperimentalFeature("AvailabilityMacro=_distantFuture:iOS 99.0, macOS 99.0, tvOS 99.0, watchOS 99.0, visionOS 99.0"),
@@ -745,6 +733,12 @@ let openSwiftUITarget = Target.target(
         "OpenSwiftUIMacros",
         "COpenSwiftUI",
     ],
+    exclude: buildForDarwinPlatform ? [] : [
+        "Resources/mac-materials.json",
+    ],
+    resources: buildForDarwinPlatform ? [
+        .process("Resources/mac-materials.json"),
+    ] : [],
     cSettings: sharedCSettings,
     cxxSettings: sharedCxxSettings,
     swiftSettings: sharedSwiftSettings + [
@@ -1137,6 +1131,7 @@ let openSwiftUIModuleVersion = try String(
     encoding: .utf8
 ).trimmingCharacters(in: .whitespacesAndNewlines)
 let openSwiftUITargetSettings: SettingsDictionary = [
+    "PRODUCT_BUNDLE_IDENTIFIER": "org.OpenSwiftUIProject.OpenSwiftUI",
     "SWIFT_USER_MODULE_VERSION": .string(openSwiftUIModuleVersion),
     "INFOPLIST_FILE": .string("Configurations/OpenSwiftUI-Info.plist"),
     "OPENSWIFTUI_BUILD_AG_BACKEND": .string(openSwiftUIBuildAGBackend),
@@ -1145,6 +1140,7 @@ let openSwiftUITargetSettings: SettingsDictionary = [
     "OPENSWIFTUI_BUILD_USES_LOCAL_DEPENDENCIES": .string(useLocalDeps ? "YES" : "NO"),
 ]
 let openSwiftUICoreTargetSettings: SettingsDictionary = [
+    "PRODUCT_BUNDLE_IDENTIFIER": "org.OpenSwiftUIProject.OpenSwiftUICore",
     "SWIFT_USER_MODULE_VERSION": .string(openSwiftUIModuleVersion),
     "DYLIB_INSTALL_NAME_BASE": "@rpath",
     "OTHER_LDFLAGS": "$(inherited) -ObjC",

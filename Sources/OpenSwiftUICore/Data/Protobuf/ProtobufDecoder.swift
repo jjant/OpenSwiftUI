@@ -41,7 +41,15 @@ package struct ProtobufDecoder {
     
     /// User-defined information.
     package var userInfo: [CodingUserInfoKey : Any] = [:]
+
+    package var namedImages: NamedImage.Cache {
+        userInfo[ArchiveReader.namedImagesKey] as? NamedImage.Cache ?? NamedImage.sharedCache
+    }
     
+    package var archiveReader: ArchiveReader? {
+        userInfo[ArchiveReader.readerKey] as? ArchiveReader
+    }
+
     /// Creates an instance with a data buffer.
     package init(_ data: Data) {
         let nsData = data as NSData
@@ -393,6 +401,56 @@ extension ProtobufDecoder {
         return try decodeMessage(body)
     }
     
+    /// Decodes inline data and cached archive references and returns the last value.
+    ///
+    /// - Parameters:
+    ///   - type: The type of the attached value.
+    ///   - generator: A closure that decodes one attachment.
+    /// - Throws: A decoding error if the message has no usable attachment,
+    ///   or an error thrown by `generator`.
+    package mutating func decodeAttachedValue<T>(
+        as type: T.Type,
+        generator: (Data) throws -> T
+    ) throws -> T {
+        var value: T?
+        while let field = try nextField() {
+            switch field.tag {
+            case 1:
+                let index = try uintField(field)
+                guard let reader = archiveReader,
+                      let cache = userInfo[ArchiveReader.cacheKey] as? ArchiveReader.Cache else {
+                    continue
+                }
+                let attachment = Int(index)
+                if let cached = cache.value[attachment] {
+                    value = cached as? T
+                } else {
+                    let decoded = try generator(reader[attachment])
+                    cache.value[attachment] = decoded
+                    value = decoded
+                }
+            case 2:
+                value = try generator(dataField(field))
+            default:
+                try skipField(field)
+            }
+        }
+        guard let value else {
+            throw DecodingError.failed
+        }
+        return value
+    }
+
+    /// Decodes an attached protobuf message.
+    package mutating func decodeAttachedMessage<Message: ProtobufMessage>() throws -> Message {
+        let userInfo = self.userInfo
+        return try decodeAttachedValue(as: Message.self) { data in
+            var subDecoder = ProtobufDecoder(data)
+            subDecoder.userInfo = userInfo
+            return try Message(from: &subDecoder)
+        }
+    }
+
     /// Decodes a string value field from the data.
     ///
     /// - Parameter field: The field to decode.

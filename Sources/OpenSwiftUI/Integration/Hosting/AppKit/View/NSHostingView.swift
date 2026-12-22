@@ -117,6 +117,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     var focusBridge = FocusBridge()
 
+    let pullDownMenuBridge = PullDownMenuBridge<Content>()
+
     var focusedValues = FocusedValues() {
         didSet {
             invalidateProperties(.focusedValues)
@@ -125,6 +127,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     // TODO: Forward changes to AccessibilityViewGraph when that feature is available.
     var currentAccessibilityFocusStore = AccessibilityFocusStore()
+
+    private var isPresentingMenuFromKeyboard = false
 
     private var interpretingKeyEvent = false
 
@@ -327,6 +331,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             eventBindingManager.delegate = self
         }
         focusBridge._host = self
+        pullDownMenuBridge.host = self
+        pullDownMenuBridge.addPreferences(to: viewGraph)
         viewGraph.addPreference(FocusedValueList.Key.self)
         viewGraph.addPreference(FocusStoreList.Key.self)
         viewGraph.addPreference(AccessibilityFocusStoreList.Key.self)
@@ -670,6 +676,45 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             return _forwardingTarget
         }
         return super.forwardingTarget(for: selector)
+    }
+
+    open override func showContextMenuForSelection(_ sender: Any?) {
+        isPresentingMenuFromKeyboard = true
+        defer { isPresentingMenuFromKeyboard = false }
+        super.showContextMenuForSelection(sender)
+    }
+
+    open override func menu(for event: NSEvent) -> NSMenu? {
+        guard let responderNode else {
+            return nil
+        }
+        var globalLocation = event.locationInWindow
+        if _SemanticFeature_v3.isEnabled {
+            globalLocation.y = (window?.frame.height ?? 0) - globalLocation.y
+        }
+        let contextMenuEvent = ContextMenuEvent(
+            timestamp: Time(seconds: event.timestamp),
+            binding: nil,
+            location: .zero,
+            globalLocation: globalLocation
+        )
+        guard let bound = responderNode.bindEvent(contextMenuEvent) else {
+            return nil
+        }
+        for node in bound.sequence {
+            guard let responder = node as? ContextMenuResponder else {
+                continue
+            }
+            if isPresentingMenuFromKeyboard, responder.keyboardPresentationDisabled {
+                return nil
+            }
+            if let menu = responder.makePlatformContextMenu() {
+                responder.delegate.menuResponder = responder
+                menu.delegate = responder.delegate
+                return menu
+            }
+        }
+        return nil
     }
 
     private func sendKeyEvent(_ event: NSEvent, phase: EventPhase) -> Bool {
@@ -1319,15 +1364,11 @@ extension NSHostingView: HitTestingLeafPlatformView {
 extension NSHostingView: ViewRendererHost {
     // FIXME
     package func updateEnvironment() {
-        var environment: EnvironmentValues
-        if let inheritedEnvironment {
-            environment = inheritedEnvironment
-        } else if let initialInheritedEnvironment {
-            environment = initialInheritedEnvironment
-        } else {
-            environment = EnvironmentValues()
-            environment.configureForRoot()
-        }
+        let superviews = sequence(first: self as NSView, next: \.superview).dropFirst()
+        var environment = inheritedEnvironment
+            ?? superviews.first(ofType: AnyPlatformViewHost.self)?.environment
+            ?? initialInheritedEnvironment
+            ?? EnvironmentValues().configuredForRoot()
         if let environmentOverride {
             environment.plist.override(with: environmentOverride.plist)
         }
@@ -1381,6 +1422,7 @@ extension NSHostingView: ViewRendererHost {
         let preferences = viewGraph.preferenceValues()
         currentResponderCommands = preferences[ResponderCommandsKey.self].value
         focusBridge.preferencesDidChange(preferences)
+        pullDownMenuBridge.preferencesDidChange(preferences)
         // TODO: Notify the remaining preference bridges.
         delegate?.hostingView(self, didChangePreferences: preferences)
     }

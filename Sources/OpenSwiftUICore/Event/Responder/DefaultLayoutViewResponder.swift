@@ -69,11 +69,11 @@ open class DefaultLayoutViewResponder: MultiViewResponder {
         let currentSubgraph = Subgraph.current!
         let needGestureGraph = inputs.options.contains(.gestureGraph)
         childSubgraph = Subgraph(graph: (needGestureGraph ? currentSubgraph : viewSubgraph).graph)
-        viewSubgraph.addChild(childSubgraph!, tag: 1)
+        viewSubgraph.addSecondaryChild(childSubgraph!)
         currentSubgraph.addChild(childSubgraph!)
         if needGestureGraph {
             childViewSubgraph = Subgraph(graph: viewSubgraph.graph)
-            childSubgraph!.addChild(childViewSubgraph!, tag: 1)
+            childSubgraph!.addSecondaryChild(childViewSubgraph!)
         }
         childSubgraph!.apply {
             let gesture = Attribute(value: DefaultLayoutGesture(responder: self))
@@ -85,9 +85,7 @@ open class DefaultLayoutViewResponder: MultiViewResponder {
             }
             let subgraph = (childViewSubgraph ?? childSubgraph)!
             var childInputs = inputs
-            childInputs.viewInputs = self.inputs
-            childInputs.copyCaches()
-            childInputs.viewSubgraph = subgraph
+            childInputs.mergeViewInputs(self.inputs, viewSubgraph: subgraph)
             let childOutputs = DefaultLayoutGesture.makeDebuggableGesture(
                 gesture: _GraphValue(gesture),
                 inputs: childInputs

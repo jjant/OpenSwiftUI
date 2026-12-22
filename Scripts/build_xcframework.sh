@@ -26,6 +26,7 @@ XCODEWORKSPACE="$PROJECT_ROOT/Workspace.xcworkspace"
 # If --archs is omitted for an SDK, all default architectures are built.
 SDKS=()
 SDK_ARCHS=()
+SWIFT_SYMBOL_SETTINGS=()
 DEBUG_MODE=false
 RUN_TUIST_INSTALL=true
 CLEAN_DERIVED_DATA=true
@@ -53,6 +54,7 @@ Options:
   --compute               Build OpenAttributeGraphShims with the Compute source backend.
   --skip-tuist-install    Skip tuist install.
   --keep-derived-data     Reuse DerivedData from a previous build.
+  --keep-swift-symbols    Keep Swift symbol names for local binary inspection.
   --framework <name>      Build one framework. May be passed multiple times.
   --help                  Show this help.
 
@@ -100,6 +102,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --keep-derived-data)
             CLEAN_DERIVED_DATA=false
+            shift
+            ;;
+        --keep-swift-symbols)
+            SWIFT_SYMBOL_SETTINGS=(STRIP_SWIFT_SYMBOLS=NO)
             shift
             ;;
         --framework)
@@ -334,10 +340,12 @@ strip_release_metadata() {
 flatten_framework_resource_bundles() {
     local scheme="$1"
     local framework="$2"
+    local sdk="$3"
 
-    if [ "$scheme" != "OpenSwiftUICore" ]; then
-        return
-    fi
+    case "$scheme" in
+        OpenSwiftUI|OpenSwiftUICore) ;;
+        *) return ;;
+    esac
 
     local resources_path="$framework"
     if [ -d "$framework/Versions" ]; then
@@ -346,9 +354,13 @@ flatten_framework_resource_bundles() {
 
     local resource_bundle
     while IFS= read -r -d '' resource_bundle; do
-        find "$resource_bundle" -type f -name "*.strings" -exec cp -f {} "$resources_path" \;
+        find "$resource_bundle" -type f \( -name "*.strings" -o -name "*.json" \) -exec cp -f {} "$resources_path" \;
         rm -rf "$resource_bundle"
     done < <(find "$resources_path" -mindepth 1 -maxdepth 1 -type d -name "*.bundle" -print0)
+
+    if [ "$scheme" = "OpenSwiftUI" ] && [ "$sdk" != "macosx" ]; then
+        rm -f "$resources_path/mac-materials.json"
+    fi
 }
 
 first_existing_project() {
@@ -489,6 +501,7 @@ prebuild_compute_framework() {
         SKIP_INSTALL=NO
         BUILD_LIBRARY_FOR_DISTRIBUTION=YES
         SWIFT_EMIT_MODULE_INTERFACE=YES
+        "${SWIFT_SYMBOL_SETTINGS[@]}"
         ENABLE_USER_SCRIPT_SANDBOXING=NO
     )
 
@@ -540,6 +553,7 @@ build_framework() {
         SKIP_INSTALL=NO
         BUILD_LIBRARY_FOR_DISTRIBUTION=YES
         SWIFT_EMIT_MODULE_INTERFACE=YES
+        "${SWIFT_SYMBOL_SETTINGS[@]}"
         "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) OPENSWIFTUI_XCFRAMEWORK_BUILD"
         "GCC_PREPROCESSOR_DEFINITIONS=\$(inherited) OPENSWIFTUI_XCFRAMEWORK_BUILD=1"
         ENABLE_USER_SCRIPT_SANDBOXING=NO
@@ -577,7 +591,7 @@ build_framework() {
             ;;
     esac
 
-    flatten_framework_resource_bundles "$scheme" "$framework"
+    flatten_framework_resource_bundles "$scheme" "$framework" "$sdk"
     node "$SCRIPT_DIR/normalize_swiftinterface.js" "$modules_path"
     strip_release_metadata "$modules_path"
 }

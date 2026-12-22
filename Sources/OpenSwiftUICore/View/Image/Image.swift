@@ -83,7 +83,7 @@ public struct Image: Equatable, Sendable {
     }
 
     public static func == (lhs: Image, rhs: Image) -> Bool {
-        lhs.provider.isEqual(to: rhs.provider)
+        lhs.provider === rhs.provider || lhs.provider.isEqual(to: rhs.provider)
     }
 }
 
@@ -492,14 +492,6 @@ final package class ImageProviderBox<Base>: AnyImageProviderBox, @unchecked Send
             return false
         }
         return base == other.base
-    }
-}
-
-extension Animation {
-    fileprivate var rbAnimation: ORBAnimation {
-        let animation = ORBAnimation()
-        // function.apply(to: animation)
-        return animation
     }
 }
 

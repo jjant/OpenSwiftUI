@@ -400,9 +400,12 @@ class AccessibilityNode: AccessibilityNodeBase {
 
     var isLabel: Bool {
         if traits[.isLabel, default: false] { return true }
-        guard relationshipScope != nil else { return false }
-        // TODO: Resolve labeled-pair content in the relationship scope.
-        _openSwiftUIUnimplementedFailure()
+        guard let relationshipScope else { return false }
+        return !relationshipScope.nodes(
+            for: .labeledPair(.label),
+            of: self,
+            returning: .labeledPair(.content)
+        ).isEmpty
     }
 
     var sortPriority: Double? {
@@ -479,6 +482,18 @@ class AccessibilityNode: AccessibilityNodeBase {
     func resolvedDragDropPoint(for location: AccessibilityActivationPoint.Location) -> ResolvedActivationPoint? {
         // TODO: Resolve explicit, child, and implicit activation points.
         _openSwiftUIUnimplementedFailure()
+    }
+
+    @objc dynamic func accessibilityFrame() -> CGRect {
+        // TODO: Convert the node's content frame to screen coordinates.
+        _openSwiftUIUnimplementedWarning()
+        return .zero
+    }
+
+    @objc dynamic func accessibilityActivationPoint() -> CGPoint {
+        // TODO: Resolve the node's activation point in screen coordinates.
+        _openSwiftUIUnimplementedWarning()
+        return .zero
     }
 
     @objc func accessibilityFrameForRange(_ range: NSRange) -> CGRect {
@@ -572,12 +587,12 @@ class AccessibilityNode: AccessibilityNodeBase {
         to attachment: AccessibilityAttachment?
     ) {
         // TODO: Compute attachment notifications and post them on the main queue.
-        _openSwiftUIUnimplementedFailure()
+        _openSwiftUIUnimplementedWarning()
     }
 
     private func scheduleNotifyForChildrenChange(fullReplacement: Bool) {
         // TODO: Schedule AccessibilityCore.ScreenChanged or LayoutChanged.
-        _openSwiftUIUnimplementedFailure()
+        _openSwiftUIUnimplementedWarning()
     }
 
     func accessibilityCustomAttribute(_ name: String) -> Any? {

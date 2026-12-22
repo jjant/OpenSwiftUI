@@ -44,10 +44,25 @@ OPENSWIFTUI_EXPORT
 BOOL NSAccessibilityEntryPointPerformAction(id element, NSAccessibilityActionName action);
 
 OPENSWIFTUI_EXPORT
+void NSAccessibilitySetOverridesAlwaysTakePrecedence(id element, BOOL flag);
+
+OPENSWIFTUI_EXPORT
 NSAccessibilityAttributeName const NSAccessibilityIsAccessibilityElementAttribute;
 
 OPENSWIFTUI_EXPORT
 NSAccessibilityAttributeName const NSAccessibilityAttributedUserInputLabelsAttribute;
+
+OPENSWIFTUI_EXPORT
+NSString * const NSServicesMenuName;
+
+OPENSWIFTUI_EXPORT
+NSString * const NSRecentDocumentsMenuName;
+
+OPENSWIFTUI_EXPORT
+NSString * const NSRevertDocumentMenuName;
+
+OPENSWIFTUI_EXPORT
+NSString * const NSShareDocumentMenuName;
 
 OPENSWIFTUI_EXTERN_C_END
 
@@ -85,9 +100,39 @@ typedef OPENSWIFTUI_ENUM(NSInteger, NSViewVibrantBlendingStyle) {
 - (NSInteger)closestTickMarkIndexToValue:(double)value;
 @end
 
+@interface NSSegmentedControl (OpenSwiftUI_SPI)
+- (void)setAccessibilityIdentifier:(nullable NSString *)identifier forSegment:(NSInteger)segment;
+@end
+
+@interface NSSegmentedCell (OpenSwiftUI_SPI)
+- (double)_menuDelayTimeForSegment:(NSInteger)segment OPENSWIFTUI_SWIFT_NAME(_menuDelayTime(forSegment:));
+- (void)_setKeySegment:(NSInteger)segment;
+- (CGSize)_cellSizeForBounds:(CGRect)bounds distribution:(NSSegmentDistribution)distribution OPENSWIFTUI_SWIFT_NAME(_cellSize(forBounds:distribution:));
+- (void)setAccessibilityLabel:(nullable NSString *)label forSegment:(NSInteger)segment;
+@end
+
+@interface NSEvent (OpenSwiftUI_SPI)
+- (BOOL)_matchesKeyEquivalent:(NSString *)characters modifierMask:(NSEventModifierFlags)modifierMask;
+@end
+
 @interface NSMenu (OpenSwiftUI_SPI)
+@property (readonly, getter=isMenuWindowVisible) BOOL menuWindowVisible;
 + (void)_setAlwaysCallDelegateBeforeSidebandUpdaters_openswiftui_safe_wrapper:(BOOL)value OPENSWIFTUI_SWIFT_NAME(_setAlwaysCallDelegateBeforeSidebandUpdaters(_:));
 + (void)_setAlwaysInstallWindowTabItems_openswiftui_safe_wrapper:(BOOL)value OPENSWIFTUI_SWIFT_NAME(_setAlwaysInstallWindowTabItems(_:));
++ (nullable NSArray *)_menusWithName:(NSString *)name OPENSWIFTUI_SWIFT_NAME(_menus(withName:));
+- (void)_setMenuName:(NSString *)name;
+- (void)_popUpMenuRelativeToRect:(CGRect)rect
+                          inView:(NSView *)view
+                           width:(CGFloat)width
+                           flags:(NSUInteger)flags
+       selectedItemIndexProvider:(NSInteger (^)(void))selectedItemIndexProvider
+    OPENSWIFTUI_SWIFT_NAME(_popUpMenu(relativeTo:in:width:flags:selectedItemIndexProvider:));
+@end
+
+@interface NSMenuItem (OpenSwiftUI_SPI)
+- (void)setSectionHeader:(BOOL)value;
+- (void)_setMatchImageToControlSize:(BOOL)value OPENSWIFTUI_SWIFT_NAME(_setMatchImageToControlSize(_:));
+- (void)_setIsAlternateDespiteNonmatchingModifiers:(BOOL)value OPENSWIFTUI_SWIFT_NAME(_setIsAlternateDespiteNonmatchingModifiers(_:));
 @end
 
 @interface NSDocumentController (OpenSwiftUI_SPI)
@@ -96,6 +141,7 @@ typedef OPENSWIFTUI_ENUM(NSInteger, NSViewVibrantBlendingStyle) {
 
 @interface NSImage (OpenSwiftUI_SPI)
 @property (nullable, copy) NSString *_defaultAccessibilityDescription;
+- (NSImage *)_imageByApplyingTintColor:(NSColor *)color OPENSWIFTUI_SWIFT_NAME(_image(byApplyingTintColor:));
 @end
 
 @interface NSWorkspace (OpenSwiftUI_SPI)
@@ -116,6 +162,11 @@ typedef OPENSWIFTUI_ENUM(NSInteger, NSViewVibrantBlendingStyle) {
 
 @interface NSResponder (OpenSwiftUI_SPI)
 - (nullable NSResponder *)_firstResponderForEvent:(NSEvent *)event OPENSWIFTUI_SWIFT_NAME(_firstResponder(for:));
+@end
+
+@interface NSWindow (OpenSwiftUITitlebar)
+- (void)setTitlebarHidden_openswiftui_safe_wrapper:(BOOL)hidden OPENSWIFTUI_SWIFT_NAME(_setTitlebarHidden(_:));
+- (void)setTitlebarAlphaValue_openswiftui_safe_wrapper:(double)value animated:(BOOL)animated OPENSWIFTUI_SWIFT_NAME(_setTitlebarAlphaValue(_:animated:));
 @end
 
 @interface NSWindow (OpenSwiftUI_SPI)

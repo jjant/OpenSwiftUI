@@ -55,6 +55,7 @@ OPENSWIFTUI_ASSUME_NONNULL_BEGIN
 @end
 
 @interface UIView (OpenSwiftUI_SPI)
+- (UITraitCollection *)_traitCollectionForChildEnvironment:(id<UITraitEnvironment>)childEnvironment OPENSWIFTUI_SWIFT_NAME(_traitCollection(forChildEnvironment:));
 - (void)_noteTraitsDidChangeRecursively_openswiftui_safe_wrapper OPENSWIFTUI_SWIFT_NAME(_noteTraitsDidChangeRecursively());
 @property(nonatomic, readonly, nullable) UIResponder *firstResponder_openswiftui_safe_wrapper OPENSWIFTUI_SWIFT_NAME(firstResponder);
 - (nullable id<UILargeContentViewerItem>)_largeContentViewerItemAtPoint:(CGPoint)point OPENSWIFTUI_SWIFT_NAME(_largeContentViewerItem(at:));
@@ -73,6 +74,10 @@ OPENSWIFTUI_ASSUME_NONNULL_BEGIN
 
 @interface UIActivityIndicatorView (OpenSwiftUI_SPI)
 - (void)_setCustomWidth:(CGFloat)width;
+@end
+
+@interface UISegmentedControl (OpenSwiftUI_SPI)
+- (nullable id)_accessibilitySegmentItemAtIndex:(NSUInteger)index OPENSWIFTUI_SWIFT_NAME(_accessibilitySegmentItem(at:));
 @end
 
 @interface UIResponder (OpenSwiftUI_SPI)
@@ -103,6 +108,21 @@ OPENSWIFTUI_ASSUME_NONNULL_BEGIN
 #endif
 @end
 
+@interface UITabBarController (OpenSwiftUI_SPI)
+- (void)showBarWithTransition_openswiftui_safe_wrapper:(int)transition duration:(NSTimeInterval)duration OPENSWIFTUI_SWIFT_NAME(showBar(withTransition:duration:));
+- (void)hideBarWithTransition_openswiftui_safe_wrapper:(int)transition duration:(NSTimeInterval)duration OPENSWIFTUI_SWIFT_NAME(hideBar(withTransition:duration:));
+@end
+
+#if OPENSWIFTUI_TARGET_OS_VISION
+@interface UINavigationItem (OpenSwiftUI_SPI)
+- (void)_resetBackgroundOpacity_openswiftui_safe_wrapper OPENSWIFTUI_SWIFT_NAME(_resetBackgroundOpacity());
+- (void)_setBackgroundOpacity_openswiftui_safe_wrapper:(double)opacity OPENSWIFTUI_SWIFT_NAME(_setBackgroundOpacity(_:));
+- (void)_setBackgroundOpacity_openswiftui_safe_wrapper:(double)opacity animationDuration:(NSTimeInterval)duration OPENSWIFTUI_SWIFT_NAME(_setBackgroundOpacity(_:animationDuration:));
+- (void)_setNavigationBarBackgroundVisibility_openswiftui_safe_wrapper:(NSInteger)visibility OPENSWIFTUI_SWIFT_NAME(_setNavigationBarBackgroundVisibility(_:));
+- (void)_setNavigationBarBackgroundVisibilityOnScrollDistance_openswiftui_safe_wrapper:(double)distance OPENSWIFTUI_SWIFT_NAME(_setNavigationBarBackgroundVisibilityOnScrollDistance(_:));
+@end
+#endif
+
 @interface UIScreen (OpenSwiftUI_SPI)
 @property (nonatomic, readonly) CGRect _referenceBounds_openswiftui_safe_wrapper OPENSWIFTUI_SWIFT_NAME(_referenceBounds);
 @property (nonatomic, readonly) CGFloat _pointsPerInch_openswiftui_safe_wrapper OPENSWIFTUI_SWIFT_NAME(_pointsPerInch);
@@ -127,6 +147,10 @@ OPENSWIFTUI_ASSUME_NONNULL_BEGIN
 + (nullable UIImage *)imageNamed:(NSString *)name inBundle:(nullable NSBundle *)bundle OPENSWIFTUI_SWIFT_NAME(init(named:in:));
 + (nullable UIImage *)_systemImageNamed:(NSString *)name OPENSWIFTUI_SWIFT_NAME(init(_systemName:));
 + (nullable UIImage *)_systemImageNamed:(NSString *)name variableValue:(double)value withConfiguration:(nullable UIImageConfiguration *)configuration OPENSWIFTUI_SWIFT_NAME(init(_systemName:variableValue:configuration:));
+@end
+
+@interface UIBezierPath (OpenSwiftUI_SPI)
++ (instancetype)_bezierPathWithArcRoundedRect_openswiftui_safe_wrapper:(CGRect)rect cornerRadius:(CGFloat)cornerRadius OPENSWIFTUI_SWIFT_NAME(init(_arcRoundedRect:cornerRadius:));
 @end
 
 @interface UITraitCollection (OpenSwiftUI_SPI)

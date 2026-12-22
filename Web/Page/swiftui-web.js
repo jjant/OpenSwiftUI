@@ -91,8 +91,8 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
   await Promise.all(Object.entries(files).map(async ([path, from]) => {
     const answer = await fetch(from);
     if (!answer.ok) throw new Error(`${from}: ${answer.status}`);
-    const cut = path.lastIndexOf("/");
-    folder(path.slice(0, cut)).contents.set(path.slice(cut + 1), new File(new Uint8Array(await answer.arrayBuffer())));
+    const names = path.split("/"), name = names.pop();
+    folder(names.join("/")).contents.set(name, new File(new Uint8Array(await answer.arrayBuffer())));
   }));
   if (keep) {
     const { contents } = folder(keep.folder);

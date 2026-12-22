@@ -70,25 +70,15 @@ package struct ConditionalTypeDescriptor<P> where P: ConditionalProtocolDescript
         let storage: Storage
         let count: Int
 
-        let metadata = Metadata(type)
-        let descriptor = metadata.nominalDescriptor
-
-        if descriptor == conditionalTypeDescriptor {
-            let falseDescriptor = Self.descriptor(type: metadata.genericType(at: 1))
-            let trueDescriptor = Self.descriptor(type: metadata.genericType(at: 0))
-            // FIXME: How to get _ConditionalContent.Storage type more easily
-            typealias Accessor =  @convention(c) (UInt, Metadata, Metadata) -> Metadata
-            let nominal = Metadata(_ConditionalContent<Void, Void>.Storage.self).nominalDescriptor!
-            let accessorRelativePointer = nominal.advanced(by: 12)
-            let accessor = unsafeBitCast(
-                accessorRelativePointer.advanced(by:Int(accessorRelativePointer.assumingMemoryBound(to: Int32.self).pointee)),
-                to: Accessor.self
-            )
-            let type = accessor(0, Metadata(metadata.genericType(at: 0)), Metadata(metadata.genericType(at: 1)))
-            storage = .either(type.type, f: falseDescriptor, t: trueDescriptor)
+        // Asked of the types themselves: reading their metadata by hand goes by 64-bit
+        // offsets, and calls an accessor through memory, where wasm keeps no functions.
+        if let conditional = type as? any EitherType.Type {
+            let falseDescriptor = Self.descriptor(type: conditional.falseType)
+            let trueDescriptor = Self.descriptor(type: conditional.trueType)
+            storage = .either(conditional.storageType, f: falseDescriptor, t: trueDescriptor)
             count = falseDescriptor.count + trueDescriptor.count
-        } else if descriptor == optionalTypeDescriptor {
-            let wrappedDescriptor = Self.descriptor(type: metadata.genericType(at: 0))
+        } else if let optional = type as? any OptionalType.Type {
+            let wrappedDescriptor = Self.descriptor(type: optional.wrappedType)
             storage = .optional(type, wrappedDescriptor)
             count = wrappedDescriptor.count + 1
         } else {
@@ -135,8 +125,25 @@ package struct ConditionalTypeDescriptor<P> where P: ConditionalProtocolDescript
     }
 }
 
-private let optionalTypeDescriptor: UnsafeRawPointer = Metadata(Void?.self).nominalDescriptor!
-private let conditionalTypeDescriptor: UnsafeRawPointer = Metadata(_ConditionalContent<Void, Void>.self).nominalDescriptor!
+private protocol EitherType {
+    static var falseType: any Any.Type { get }
+    static var trueType: any Any.Type { get }
+    static var storageType: any Any.Type { get }
+}
+
+extension _ConditionalContent: EitherType {
+    static var falseType: any Any.Type { FalseContent.self }
+    static var trueType: any Any.Type { TrueContent.self }
+    static var storageType: any Any.Type { Storage.self }
+}
+
+private protocol OptionalType {
+    static var wrappedType: any Any.Type { get }
+}
+
+extension Optional: OptionalType {
+    static var wrappedType: any Any.Type { Wrapped.self }
+}
 
 // MARK: - Optional + ConditionalMetadata
 

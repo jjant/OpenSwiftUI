@@ -4,7 +4,8 @@
 
 /**
  * @param {object} options
- * @param {HTMLElement} options.element Where the screen goes. It's given the screen's size.
+ * @param {HTMLElement} options.element Where the screen goes. It's given the screen's size. The page may
+ *   scale it (`transform: scale()`).
  * @param {Function} options.instantiate From the bundle JavaScriptKit's plugin writes.
  * @param {string | URL} options.wasm The program.
  * @param {object} options.wasi The module of @bjorn3/browser_wasi_shim.
@@ -19,6 +20,11 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
   const layer = () => Object.assign(document.createElement("div"), { style: "position: absolute; inset: 0; pointer-events: none" });
   const under = layer(), over = layer();
   Object.assign(element.style, { position: "relative", overflow: "hidden", touchAction: "none", userSelect: "none" });
+  // Where a place of the page's is on the screen, in the screen's points: the page may have scaled it.
+  const onScreen = (x, y) => {
+    const box = element.getBoundingClientRect(), scale = box.width / element.offsetWidth;
+    return [(x - box.left) / scale, (y - box.top) / scale];
+  };
   element.prepend(under);
   element.append(over);
   for (const box of Object.values(holes)) Object.assign(box.style, { position: "absolute", inset: "0", visibility: "hidden", overflow: "hidden", isolation: "isolate" });
@@ -35,8 +41,8 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
     over.innerHTML = svg;
     const hole = over.querySelector("[data-hole]"), name = hole?.dataset.hole;
     if (hole && holes[name]) {
-      const at = hole.getBoundingClientRect(), from = element.getBoundingClientRect();
-      Object.assign(holes[name].style, { left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+      const at = hole.getBoundingClientRect(), [left, top] = onScreen(at.left, at.top), [right, bottom] = onScreen(at.right, at.bottom);
+      Object.assign(holes[name].style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
     }
     if (name !== showing) {
       if (holes[showing]) holes[showing].style.visibility = "hidden";
@@ -55,10 +61,7 @@ export async function run({ element, instantiate, wasm, wasi, files = {}, keep, 
 
   function listen(screen) {
     const fingers = new Map();
-    const at = (event) => {
-      const box = element.getBoundingClientRect();
-      return [event.clientX - box.left, event.clientY - box.top];
-    };
+    const at = (event) => onScreen(event.clientX, event.clientY);
     element.addEventListener("pointerdown", (event) => {
       if (Object.values(holes).some((box) => box.contains(event.target))) return;
       event.preventDefault();

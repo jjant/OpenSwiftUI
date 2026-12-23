@@ -65,6 +65,8 @@ private struct SystemButtonBody: View {
                 configuration.label.foregroundStyle(.tint)
             }
         }
+        // All of its label's frame takes a touch, as the system's does, and not only what's drawn.
+        .contentShape(Rectangle())
         .opacity(configuration.isPressed ? 0.3 : 1)
     }
 }
